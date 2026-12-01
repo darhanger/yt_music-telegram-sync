@@ -17,7 +17,7 @@ from yt_music_telegram_sync.config import (
 class ConfigTests(unittest.TestCase):
     def test_source_checkout_uses_legacy_profile_until_local_profile_exists(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             project = root / "project"
             project.mkdir()
             (project / "pyproject.toml").touch()
