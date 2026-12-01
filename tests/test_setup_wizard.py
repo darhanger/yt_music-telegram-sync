@@ -6,6 +6,8 @@ from pathlib import Path
 from typing import ClassVar
 from unittest.mock import Mock, patch
 
+import httpx
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QTimer  # noqa: E402
@@ -14,6 +16,7 @@ from telethon import functions, types
 from telethon.errors import SessionPasswordNeededError
 
 from yt_music_telegram_sync.config import AppConfig
+from yt_music_telegram_sync.lastfm import LastFmClient
 from yt_music_telegram_sync.setup_wizard import (
     SetupWizard,
     _telegram_capture_personal_channel,
@@ -261,6 +264,45 @@ class QtSetupTests(unittest.TestCase):
         self.assertFalse(loaded.notifications_enabled)
         self.assertEqual(loaded.ui_language, "en")
         self.assertEqual(loaded.ui_theme, "light")
+
+    def test_connection_check_saves_librefm_username_after_lastfm_poll_is_forbidden(self) -> None:
+        config = AppConfig(
+            lastfm_username="last-user",
+            lastfm_api_key="key",
+            librefm_username="libre-user",
+            telegram_api_id=123,
+            telegram_api_hash="hash",
+            ui_language="en",
+        )
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.params["method"] == "user.getRecentTracks":
+                if request.url.host == "ws.audioscrobbler.com":
+                    return httpx.Response(403)
+                return httpx.Response(200, json={"recenttracks": {"track": []}})
+            username = request.url.params["user"].upper()
+            return httpx.Response(200, json={"user": {"name": username}})
+
+        def make_client(*args, **kwargs) -> LastFmClient:
+            return LastFmClient(*args, transport=httpx.MockTransport(handler), **kwargs)
+
+        with tempfile.TemporaryDirectory() as directory:
+            wizard, _, draft_path = self._wizard(directory, config)
+            with (
+                patch("yt_music_telegram_sync.setup_wizard.LastFmClient", side_effect=make_client),
+                patch("yt_music_telegram_sync.setup_wizard.QMessageBox.information") as notice,
+                patch(
+                    "yt_music_telegram_sync.setup_wizard.default_draft_config_path",
+                    return_value=draft_path,
+                ),
+            ):
+                wizard._widget("testLastfmButton", QPushButton).click()
+            notice.assert_called_once()
+            self.assertEqual(notice.call_args.args[1], "Libre.fm")
+            saved = AppConfig.load(draft_path)
+            self.assertEqual(saved.lastfm_username, "last-user")
+            self.assertEqual(saved.librefm_username, "LIBRE-USER")
+            wizard._cancel()
 
     def test_window_close_saves_valid_changes(self) -> None:
         config = AppConfig(

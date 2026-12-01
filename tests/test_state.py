@@ -26,7 +26,7 @@ class StateStoreTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             store = StateStore(Path(directory) / "state.json")
             profile = [StoredTrack(Track("Profile", "Artist"), 3)]
-            channel = [StoredTrack(Track("Channel", "Artist"), 7, 8)]
+            channel = [StoredTrack(Track("Channel", "Artist"), 7, 8, is_placeholder=True)]
             store.save(profile, destination="profile_music")
             store.save(channel, destination="profile_and_channel:123")
 

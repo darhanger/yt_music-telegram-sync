@@ -15,6 +15,7 @@ venv/
 htmlcov/
 
 # Local configuration and credentials
+/data/
 .env
 .env.*
 config.json

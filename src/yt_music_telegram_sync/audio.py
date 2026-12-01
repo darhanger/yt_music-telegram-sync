@@ -16,6 +16,7 @@ import httpx
 from mutagen.id3 import APIC, ID3, TALB, TIT2, TPE1
 from mutagen.mp3 import MP3
 
+from .config import app_data_dir, app_temp_dir
 from .models import Track
 
 log = logging.getLogger(__name__)
@@ -142,15 +143,17 @@ class YtDlpBackend:
             if time.monotonic() >= deadline:
                 raise _DownloadCancelled("download timed out")
 
-        with tempfile.TemporaryDirectory(prefix="ytmts-download-") as temp_dir:
+        with tempfile.TemporaryDirectory(prefix="ytmts-download-", dir=app_temp_dir()) as temp_dir:
             output_template = str(Path(temp_dir) / "track.%(ext)s")
             options = {
                 "format": "bestaudio/best",
                 "outtmpl": output_template,
+                "cachedir": str(app_data_dir() / "yt-dlp-cache"),
                 "extract_flat": "in_playlist",
                 "noplaylist": True,
                 "quiet": True,
                 "no_warnings": True,
+                "js_runtimes": {"deno": {}, "node": {}},
                 "retries": 3,
                 "socket_timeout": 20,
                 "progress_hooks": [check_cancelled],
@@ -159,7 +162,7 @@ class YtDlpBackend:
                     {
                         "key": "FFmpegExtractAudio",
                         "preferredcodec": "mp3",
-                        "preferredquality": "192",
+                        "preferredquality": "320",
                     }
                 ],
             }

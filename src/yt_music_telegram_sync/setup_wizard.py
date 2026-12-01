@@ -33,6 +33,7 @@ from .config import (
     default_draft_config_path,
     default_session_path,
     load_partial,
+    validate_scrobbling_credentials,
 )
 from .lastfm import LastFmClient, LastFmError
 from .localization import LANGUAGE_LABELS, normalize_language, translate
@@ -90,6 +91,7 @@ class SetupWizard(QObject):
         self.dark_mode.setChecked(config.ui_theme != "light")
         self._set_text("lastfmUsernameEdit", config.lastfm_username)
         self._set_text("lastfmApiKeyEdit", config.lastfm_api_key)
+        self._set_text("librefmUsernameEdit", config.librefm_username)
         self._set_text("telegramApiIdEdit", str(config.telegram_api_id or ""))
         self._set_text("telegramApiHashEdit", config.telegram_api_hash)
         self._set_text("telegramPhoneEdit", config.telegram_phone)
@@ -189,6 +191,7 @@ class SetupWizard(QObject):
             "subtitleLabel": "header.subtitle",
             "languageLabel": "language.label",
             "lastfmUsernameLabel": "lastfm.username",
+            "librefmUsernameLabel": "librefm.username",
             "lastfmNote": "lastfm.note",
             "telegramPhoneLabel": "telegram.phone",
             "telegramCodeLabel": "telegram.code",
@@ -293,6 +296,7 @@ class SetupWizard(QObject):
             config = AppConfig(
                 lastfm_username=self._text("lastfmUsernameEdit").strip(),
                 lastfm_api_key=self._text("lastfmApiKeyEdit").strip(),
+                librefm_username=self._text("librefmUsernameEdit").strip(),
                 telegram_api_id=int(self._text("telegramApiIdEdit").strip()),
                 telegram_api_hash=self._text("telegramApiHashEdit").strip(),
                 telegram_phone=self._text("telegramPhoneEdit").strip(),
@@ -345,29 +349,44 @@ class SetupWizard(QObject):
     def _test_lastfm(self) -> None:
         username = self._text("lastfmUsernameEdit").strip()
         api_key = self._text("lastfmApiKeyEdit").strip()
-        if not username or not api_key:
-            self._show_error("Last.fm", self._t("lastfm.credentials_required"))
+        librefm_username = self._text("librefmUsernameEdit").strip()
+        language = self.language_combo.currentData()
+        try:
+            validate_scrobbling_credentials(username, api_key, librefm_username, language=language)
+        except ConfigurationError as exc:
+            self._show_error("Last.fm / Libre.fm", exc)
             return
         self._set_status(self._t("lastfm.checking"), "pending")
         self._app.processEvents()
-        try:
-            with LastFmClient(api_key, username, language=self.language_combo.currentData()) as client:
+        with LastFmClient(
+            api_key, username, librefm_username=librefm_username, language=language
+        ) as client:
+            try:
                 user = client.get_user()
+                user_provider = client.provider
                 track = client.get_now_playing()
-        except LastFmError as exc:
-            self._set_status(self._t("lastfm.error", error=exc), "error")
-            self._show_error("Last.fm", exc)
-            return
-        self._set_text("lastfmUsernameEdit", user.username)
+                if client.provider != user_provider:
+                    user = client.get_user()
+            except LastFmError as exc:
+                self._set_status(self._t("lastfm.error", provider=client.provider, error=exc), "error")
+                self._show_error(client.provider, exc)
+                return
+            provider = client.provider
+        self._set_text(
+            "librefmUsernameEdit" if provider == "Libre.fm" else "lastfmUsernameEdit", user.username
+        )
         result = (
-            self._t("lastfm.connected_idle", username=user.username)
+            self._t("lastfm.connected_idle", provider=provider, username=user.username)
             if track is None
             else self._t(
-                "lastfm.connected_track", username=user.username, track=track.display_name
+                "lastfm.connected_track",
+                provider=provider,
+                username=user.username,
+                track=track.display_name,
             )
         )
         self._set_status(result, "success")
-        QMessageBox.information(self.root, "Last.fm", result)
+        QMessageBox.information(self.root, provider, result)
         self._save_draft()
 
     def _check_telegram_session(self) -> None:

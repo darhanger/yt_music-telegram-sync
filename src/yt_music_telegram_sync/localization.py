@@ -14,18 +14,20 @@ LANGUAGE_LABELS: dict[Language, str] = {
 _TRANSLATIONS: dict[Language, dict[str, str]] = {
     "ru": {
         "window.title": "YT Music → Telegram · v{version}",
-        "header.subtitle": "Last.fm nowplaying и музыка вашего профиля",
+        "header.subtitle": "Текущий трек в Telegram",
         "language.label": "Язык",
         "theme.dark": "Тёмная тема",
         "tabs.sync": "  Синхронизация  ",
-        "lastfm.username": "Имя пользователя",
+        "lastfm.username": "Имя пользователя Last.fm",
+        "librefm.username": "Имя пользователя Libre.fm",
         "lastfm.note": (
-            "Пароль здесь не вводится: для чтения nowplaying Last.fm требует только "
-            "username и API key. В Web Scrobbler вход выполняется на странице Last.fm."
+            "После HTTP 403 от Last.fm приложение переключится на Libre.fm. "
+            "Подключите Libre.fm в Web Scrobbler и введите имя пользователя. "
+            "Для работы только с Libre.fm оставьте оба поля Last.fm пустыми."
         ),
         "credentials.show": "Показывать реквизиты",
         "lastfm.get_api_key": "Получить API key",
-        "lastfm.test": "Проверить Last.fm",
+        "lastfm.test": "Проверить подключение",
         "telegram.phone": "Телефон",
         "telegram.send_code": "1. Отправить код",
         "telegram.code": "Код из Telegram",
@@ -35,7 +37,7 @@ _TRANSLATIONS: dict[Language, dict[str, str]] = {
             "Пароль 2FA используется только при входе и не сохраняется."
         ),
         "behavior.title": "Поведение",
-        "behavior.poll": "Опрос Last.fm, секунд",
+        "behavior.poll": "Интервал опроса, секунд",
         "behavior.absent": "Проверок перед idle",
         "behavior.cache": "Треков в истории",
         "behavior.audio_mode": "Режим аудио",
@@ -60,7 +62,7 @@ _TRANSLATIONS: dict[Language, dict[str, str]] = {
         "status.initial": "Заполните параметры и проверьте подключения",
         "status.language_changed": "Язык интерфейса изменён",
         "config.missing": "Не заполнено: {fields}",
-        "config.poll_min": "Интервал Last.fm не может быть меньше 3 секунд",
+        "config.poll_min": "Интервал опроса не может быть меньше 3 секунд",
         "config.absent_range": "Подтверждений отсутствия должно быть от 1 до 20",
         "config.cache_range": "Размер кэша должен быть от 1 до 100",
         "config.audio_mode": "Неизвестный режим аудио",
@@ -81,22 +83,30 @@ _TRANSLATIONS: dict[Language, dict[str, str]] = {
         "setup.api_id_number": "Telegram API ID должен быть числом",
         "setup.api_credentials_required": "Заполните Telegram API ID и API hash",
         "setup.phone_required": "Заполните номер телефона Telegram",
-        "lastfm.credentials_required": "Введите username и API key",
-        "lastfm.checking": "Проверка Last.fm…",
-        "lastfm.error": "Ошибка Last.fm: {error}",
+        "lastfm.credentials_required": (
+            "Введите имя пользователя и API-ключ Last.fm или оставьте оба поля Last.fm "
+            "пустыми и введите имя пользователя Libre.fm."
+        ),
+        "lastfm.checking": "Проверка подключения…",
+        "lastfm.error": "Ошибка {provider}. {error}",
+        "lastfm.fallback": "Last.fm вернул HTTP 403. Переключение на Libre.fm.",
+        "lastfm.fallback_missing": (
+            "Сервер вернул HTTP 403. Укажите имя пользователя Libre.fm в настройках, "
+            "чтобы включить резервный источник."
+        ),
         "lastfm.connected_idle": (
-            "Last.fm подключён: {username}. Активный nowplaying не найден."
+            "Профиль {username} подключён к {provider}. Сейчас ничего не играет."
         ),
         "lastfm.connected_track": (
-            "Last.fm подключён: {username}. Сейчас играет: {track}"
+            "Профиль {username} подключён к {provider}. Сейчас играет {track}"
         ),
-        "lastfm.no_user": "Last.fm вернул ответ без пользователя",
-        "lastfm.empty_user": "Last.fm вернул пустое имя пользователя",
-        "lastfm.http_error": "Last.fm вернул HTTP {status}",
-        "lastfm.network_error": "Сетевая ошибка Last.fm ({error_type})",
-        "lastfm.invalid_json": "Last.fm вернул некорректный JSON",
-        "lastfm.unexpected_response": "Last.fm вернул неожиданный формат ответа",
-        "lastfm.unknown_error": "Неизвестная ошибка Last.fm",
+        "lastfm.no_user": "Ответ не содержит данных пользователя",
+        "lastfm.empty_user": "Сервер вернул пустое имя пользователя",
+        "lastfm.http_error": "Сервер вернул HTTP {status}",
+        "lastfm.network_error": "Сетевая ошибка ({error_type})",
+        "lastfm.invalid_json": "Сервер вернул некорректный JSON",
+        "lastfm.unexpected_response": "Сервер вернул неожиданный формат ответа",
+        "lastfm.unknown_error": "Неизвестная ошибка API",
         "lastfm.track_metadata_missing": (
             "У текущего трека отсутствуют название или исполнитель"
         ),
@@ -219,13 +229,13 @@ _TRANSLATIONS: dict[Language, dict[str, str]] = {
         "service.stopped": "Остановлено",
         "service.resumed": "Синхронизация возобновлена",
         "service.paused": "Синхронизация приостановлена",
-        "service.connecting": "Подключение к Last.fm и Telegram…",
+        "service.connecting": "Подключение к источнику треков и Telegram…",
         "service.connected": (
-            "Last.fm подключён: {username}; проверка nowplaying…"
+            "Профиль {username} подключён к {provider}. Проверка текущего трека…"
         ),
-        "service.idle": "Last.fm: сейчас ничего не играет",
+        "service.idle": "Сейчас ничего не играет",
         "service.idle_cleaned": (
-            "Last.fm: сейчас ничего не играет; публикации приложения очищены"
+            "Сейчас ничего не играет. Публикации приложения очищены"
         ),
         "service.profile_cleared": "Публикации приложения очищены",
         "service.clear_error": "Очистка: {error}",
@@ -266,18 +276,20 @@ _TRANSLATIONS: dict[Language, dict[str, str]] = {
     },
     "en": {
         "window.title": "YT Music → Telegram · v{version}",
-        "header.subtitle": "Last.fm now playing and your profile music",
+        "header.subtitle": "Now playing in Telegram",
         "language.label": "Language",
         "theme.dark": "Dark theme",
         "tabs.sync": "  Synchronization  ",
-        "lastfm.username": "Username",
+        "lastfm.username": "Last.fm username",
+        "librefm.username": "Libre.fm username",
         "lastfm.note": (
-            "No password is entered here: reading Last.fm now playing requires only "
-            "a username and API key. Web Scrobbler signs in on the Last.fm website."
+            "The app switches to Libre.fm when Last.fm returns HTTP 403. "
+            "Connect Libre.fm in Web Scrobbler and enter your username here. "
+            "To use Libre.fm alone, leave both Last.fm fields blank."
         ),
         "credentials.show": "Show credentials",
         "lastfm.get_api_key": "Get API key",
-        "lastfm.test": "Test Last.fm",
+        "lastfm.test": "Test connection",
         "telegram.phone": "Phone",
         "telegram.send_code": "1. Send code",
         "telegram.code": "Telegram code",
@@ -287,7 +299,7 @@ _TRANSLATIONS: dict[Language, dict[str, str]] = {
             "The 2FA password is used only for sign-in and is not saved."
         ),
         "behavior.title": "Behavior",
-        "behavior.poll": "Last.fm polling, seconds",
+        "behavior.poll": "Polling interval, seconds",
         "behavior.absent": "Checks before idle",
         "behavior.cache": "Tracks in history",
         "behavior.audio_mode": "Audio mode",
@@ -312,7 +324,7 @@ _TRANSLATIONS: dict[Language, dict[str, str]] = {
         "status.initial": "Enter the settings and test the connections",
         "status.language_changed": "Interface language changed",
         "config.missing": "Missing: {fields}",
-        "config.poll_min": "The Last.fm interval cannot be shorter than 3 seconds",
+        "config.poll_min": "The polling interval cannot be shorter than 3 seconds",
         "config.absent_range": "Idle confirmations must be between 1 and 20",
         "config.cache_range": "Cache size must be between 1 and 100",
         "config.audio_mode": "Unknown audio mode",
@@ -333,22 +345,30 @@ _TRANSLATIONS: dict[Language, dict[str, str]] = {
         "setup.api_id_number": "Telegram API ID must be a number",
         "setup.api_credentials_required": "Enter the Telegram API ID and API hash",
         "setup.phone_required": "Enter the Telegram phone number",
-        "lastfm.credentials_required": "Enter the username and API key",
-        "lastfm.checking": "Testing Last.fm…",
-        "lastfm.error": "Last.fm error: {error}",
+        "lastfm.credentials_required": (
+            "Enter a Last.fm username and API key, or leave both Last.fm fields blank "
+            "and enter your Libre.fm username."
+        ),
+        "lastfm.checking": "Testing the connection…",
+        "lastfm.error": "{provider} error. {error}",
+        "lastfm.fallback": "Last.fm returned HTTP 403. Switching to Libre.fm.",
+        "lastfm.fallback_missing": (
+            "The server returned HTTP 403. Enter your Libre.fm username in Settings "
+            "to enable the fallback."
+        ),
         "lastfm.connected_idle": (
-            "Last.fm connected: {username}. No active now playing track was found."
+            "Connected to {provider} as {username}. Nothing is playing now."
         ),
         "lastfm.connected_track": (
-            "Last.fm connected: {username}. Now playing: {track}"
+            "Connected to {provider} as {username}. Now playing {track}"
         ),
-        "lastfm.no_user": "Last.fm returned a response without a user",
-        "lastfm.empty_user": "Last.fm returned an empty username",
-        "lastfm.http_error": "Last.fm returned HTTP {status}",
-        "lastfm.network_error": "Last.fm network error ({error_type})",
-        "lastfm.invalid_json": "Last.fm returned invalid JSON",
-        "lastfm.unexpected_response": "Last.fm returned an unexpected response format",
-        "lastfm.unknown_error": "Unknown Last.fm error",
+        "lastfm.no_user": "The response did not include user details",
+        "lastfm.empty_user": "The server returned an empty username",
+        "lastfm.http_error": "The server returned HTTP {status}",
+        "lastfm.network_error": "Network error ({error_type})",
+        "lastfm.invalid_json": "The server returned invalid JSON",
+        "lastfm.unexpected_response": "The server returned an unexpected response format",
+        "lastfm.unknown_error": "Unknown API error",
         "lastfm.track_metadata_missing": (
             "The current track has no title or artist"
         ),
@@ -471,13 +491,13 @@ _TRANSLATIONS: dict[Language, dict[str, str]] = {
         "service.stopped": "Stopped",
         "service.resumed": "Synchronization resumed",
         "service.paused": "Synchronization paused",
-        "service.connecting": "Connecting to Last.fm and Telegram…",
+        "service.connecting": "Connecting to the track source and Telegram…",
         "service.connected": (
-            "Last.fm connected: {username}; checking now playing…"
+            "Connected to {provider} as {username}. Checking now playing…"
         ),
-        "service.idle": "Last.fm: nothing is playing now",
+        "service.idle": "Nothing is playing now",
         "service.idle_cleaned": (
-            "Last.fm: nothing is playing now; application posts were cleared"
+            "Nothing is playing now. Application posts were cleared"
         ),
         "service.profile_cleared": "Application posts cleared",
         "service.clear_error": "Cleanup: {error}",

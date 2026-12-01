@@ -2,7 +2,9 @@ import unittest
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import Mock
 
+from yt_music_telegram_sync.audio_cache import CachedAudioBackend
 from yt_music_telegram_sync.models import Track
 from yt_music_telegram_sync.sync import CachedTrack, TrackSyncService
 from yt_music_telegram_sync.telegram import TelegramError
@@ -33,12 +35,15 @@ class FakeTelegram:
         self.activated_channels: list[int] = []
         self.channel_active = False
         self.channel_restore_count = 0
+        self.uploads: list[bytes] = []
+        self.reused_documents: list[tuple[int, int]] = []
 
     def send_track(
-        self, _path: Path, _track: Track, *, personal_channel_id: int = 0
+        self, path: Path, _track: Track, *, personal_channel_id: int = 0
     ):
         message = FakeMessage(self.next_id)
         self.next_id += 1
+        self.uploads.append(path.read_bytes())
         if personal_channel_id:
             self.sent_to_channels.append(personal_channel_id)
         return message, message.id
@@ -47,6 +52,7 @@ class FakeTelegram:
         message = FakeMessage(self.next_id)
         self.next_id += 1
         self.sent_to_channels.append(personal_channel_id)
+        self.reused_documents.append((document, personal_channel_id))
         return message, document
 
     def save_music(self, document, *, unsave: bool, after=None) -> None:
@@ -334,6 +340,8 @@ class TrackSyncTests(unittest.TestCase):
             service.close()
 
         self.assertEqual(telegram.sent_to_channels, [900, 900, 900])
+        self.assertEqual(len(telegram.uploads), 2)
+        self.assertEqual(telegram.reused_documents, [(1, 900), (3, 900), (1, 900)])
         self.assertEqual(
             telegram.deleted_from_channels,
             [(2, 900), (4, 900), (5, 900)],
@@ -375,11 +383,98 @@ class TrackSyncTests(unittest.TestCase):
 
             self.assertEqual(entry.message_id, 3)
             self.assertEqual(entry.channel_message_id, 4)
+            self.assertEqual(telegram.uploads, [b"replacement"])
+            self.assertEqual(telegram.reused_documents, [(3, 900)])
             self.assertEqual(telegram.saved, [(3, False), (1, True)])
             self.assertEqual(telegram.deleted_from_channels, [(2, 900)])
             self.assertIn(1, telegram.deleted)
         finally:
             service.close()
+
+    def test_mixed_cache_hit_skips_placeholder_and_download_after_restart(self) -> None:
+        track = Track("One", "Artist")
+        placeholder = Mock()
+
+        def write_placeholder(destination: Path, _track: Track) -> bool:
+            destination.write_bytes(b"placeholder")
+            return True
+
+        placeholder.create.side_effect = write_placeholder
+        with TemporaryDirectory() as directory:
+            cache_path = Path(directory) / "cache"
+            first_telegram = FakeTelegram()
+            first_audio = CachedAudioBackend(FakeBackend(), cache_path)
+            first_service = TrackSyncService(
+                first_telegram,  # type: ignore[arg-type]
+                placeholder,
+                placeholder,
+                cache_size=2,
+                replacement_backend=first_audio,
+                cached_audio=first_audio,
+            )
+            try:
+                first_service.handle_track(track)
+                future = first_service._cache[track.identity].replacement_future
+                assert future is not None
+                future.result(timeout=5)
+                first_service.process_ready_replacements()
+            finally:
+                first_service.close()
+
+            self.assertEqual(first_telegram.uploads, [b"placeholder", b"fake-mp3"])
+            telegram = FakeTelegram()
+            no_download = Mock()
+            audio = CachedAudioBackend(no_download, cache_path)
+            service = TrackSyncService(
+                telegram,  # type: ignore[arg-type]
+                placeholder,
+                placeholder,
+                cache_size=2,
+                replacement_backend=audio,
+                cached_audio=audio,
+                personal_channel_id=900,
+            )
+            try:
+                service.handle_track(track)
+                service.process_ready_replacements()
+            finally:
+                service.close()
+
+        self.assertEqual(placeholder.create.call_count, 1)
+        no_download.create.assert_not_called()
+        self.assertEqual(telegram.uploads, [b"fake-mp3"])
+        self.assertEqual(telegram.reused_documents, [(1, 900)])
+
+    def test_restored_placeholder_is_replaced_from_local_cache(self) -> None:
+        telegram = FakeTelegram()
+        telegram.next_id = 2
+        track = Track("One", "Artist")
+        entry = CachedTrack(track, 1, 1, is_placeholder=True)
+        backend = FakeBackend()
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            cache = CachedAudioBackend(backend, root / "cache")
+            self.assertTrue(cache.create(root / "seed.mp3", track))
+            service = TrackSyncService(
+                telegram,  # type: ignore[arg-type]
+                backend,
+                backend,  # type: ignore[arg-type]
+                cache_size=2,
+                replacement_backend=cache,
+                cached_audio=cache,
+                personal_channel_id=900,
+                initial_entries=[entry],
+            )
+            try:
+                service.handle_track(track)
+                self.assertEqual(entry.channel_message_id, 3)
+            finally:
+                service.close()
+
+        self.assertFalse(entry.is_placeholder)
+        self.assertEqual(telegram.uploads, [b"fake-mp3"])
+        self.assertEqual(telegram.reused_documents, [(2, 900)])
+        self.assertEqual(telegram.saved, [(2, False), (1, True)])
 
     def test_completed_replacement_is_not_blocked_by_an_earlier_download(self) -> None:
         telegram = FakeTelegram()

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Any, Self
 
@@ -9,17 +10,22 @@ from .localization import translate
 from .models import Track
 
 API_URL = "https://ws.audioscrobbler.com/2.0/"
+LIBREFM_API_URL = "https://libre.fm/2.0/"
 USER_AGENT = "YTMusicTelegramSync/1.0 (+https://github.com/)"
+log = logging.getLogger(__name__)
 
 
 class LastFmError(RuntimeError):
-    def __init__(self, message: str, code: int | None = None) -> None:
+    def __init__(
+        self, message: str, code: int | None = None, *, http_status: int | None = None
+    ) -> None:
         super().__init__(message)
         self.code = code
+        self.http_status = http_status
 
     @property
     def is_transient(self) -> bool:
-        return self.code in {11, 16, 29} or self.code is None
+        return self.http_status != 403 and (self.code in {11, 16, 29} or self.code is None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,20 +40,26 @@ class LastFmClient:
         api_key: str,
         username: str,
         *,
+        librefm_username: str = "",
         timeout_seconds: float = 10.0,
         transport: httpx.BaseTransport | None = None,
         language: str = "ru",
     ) -> None:
-        self.api_key = api_key
-        self.username = username
+        self.api_key = api_key.strip()
+        self.username = username.strip()
+        self._librefm_username = librefm_username.strip()
+        self._using_librefm = bool(self._librefm_username and not (self.api_key or self.username))
         self._language = language
         self._client = httpx.Client(
-            base_url=API_URL,
             headers={"User-Agent": USER_AGENT},
             timeout=httpx.Timeout(timeout_seconds),
             follow_redirects=True,
             transport=transport,
         )
+
+    @property
+    def provider(self) -> str:
+        return "Libre.fm" if self._using_librefm else "Last.fm"
 
     def close(self) -> None:
         self._client.close()
@@ -59,7 +71,7 @@ class LastFmClient:
         self.close()
 
     def get_user(self) -> LastFmUser:
-        payload = self._request("user.getInfo", user=self.username)
+        payload = self._request("user.getInfo")
         user = payload.get("user")
         if not isinstance(user, dict):
             raise LastFmError(translate("lastfm.no_user", self._language))
@@ -69,9 +81,19 @@ class LastFmClient:
         return LastFmUser(username=username, real_name=_text(user.get("realname")))
 
     def get_now_playing(self) -> Track | None:
-        payload = self._request(
-            "user.getRecentTracks", user=self.username, limit="1", extended="0"
-        )
+        try:
+            payload = self._request("user.getRecentTracks", limit="1", extended="0")
+        except LastFmError as exc:
+            if self._using_librefm and exc.code == 7:
+                # GNU FM returns code 7 for both unknown users and empty scrobble history.
+                user = self._request("user.getInfo").get("user")
+                if (
+                    isinstance(user, dict)
+                    and _text(user.get("name"))
+                    and str(user.get("playcount")) == "0"
+                ):
+                    return None
+            raise
         recent = payload.get("recenttracks")
         if not isinstance(recent, dict):
             return None
@@ -89,14 +111,17 @@ class LastFmClient:
         return _parse_track(raw_track, language=self._language)
 
     def _request(self, method: str, **params: str) -> dict[str, Any]:
-        query = {
-            "method": method,
-            "api_key": self.api_key,
-            "format": "json",
-            **params,
-        }
+        query = {"method": method, "format": "json", **params}
         try:
-            response = self._client.get("", params=query)
+            response = self._get(query)
+            if not self._using_librefm and response.status_code == 403:
+                if not self._librefm_username:
+                    raise LastFmError(
+                        translate("lastfm.fallback_missing", self._language), http_status=403
+                    )
+                self._using_librefm = True
+                log.warning("%s", translate("lastfm.fallback", self._language))
+                response = self._get(query)
             response.raise_for_status()
             payload = response.json()
         except httpx.HTTPStatusError as exc:
@@ -105,8 +130,9 @@ class LastFmClient:
                     "lastfm.http_error",
                     self._language,
                     status=exc.response.status_code,
-                )
-            ) from exc
+                ),
+                http_status=exc.response.status_code,
+            ) from None
         except httpx.RequestError as exc:
             raise LastFmError(
                 translate(
@@ -114,7 +140,7 @@ class LastFmClient:
                     self._language,
                     error_type=type(exc).__name__,
                 )
-            ) from exc
+            ) from None
         except ValueError as exc:
             raise LastFmError(
                 translate("lastfm.invalid_json", self._language)
@@ -124,16 +150,28 @@ class LastFmClient:
                 translate("lastfm.unexpected_response", self._language)
             )
         if "error" in payload:
+            raw_error = payload["error"]
+            message = payload.get("message")
+            if isinstance(raw_error, dict):
+                message = raw_error.get("#text")
+                raw_error = raw_error.get("code")
             try:
-                code = int(payload["error"])
+                code = int(raw_error)
             except (TypeError, ValueError):
                 code = None
-            message = _text(payload.get("message")) or translate(
-                "lastfm.unknown_error",
-                self._language,
+            raise LastFmError(
+                _text(message) or translate("lastfm.unknown_error", self._language), code
             )
-            raise LastFmError(message, code)
         return payload
+
+    def _get(self, query: dict[str, str]) -> httpx.Response:
+        if self._using_librefm:
+            return self._client.get(
+                LIBREFM_API_URL, params={**query, "user": self._librefm_username}
+            )
+        return self._client.get(
+            API_URL, params={**query, "user": self.username, "api_key": self.api_key}
+        )
 
 
 def _is_now_playing(raw_track: dict[str, Any]) -> bool:

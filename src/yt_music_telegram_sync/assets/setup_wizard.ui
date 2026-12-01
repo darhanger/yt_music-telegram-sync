@@ -52,7 +52,7 @@
       <item>
         <widget class="QLabel" name="subtitleLabel">
           <property name="text">
-            <string>Last.fm nowplaying и музыка вашего профиля</string>
+            <string>Текущий трек в Telegram</string>
           </property>
         </widget>
       </item>
@@ -60,19 +60,19 @@
         <widget class="QTabWidget" name="tabs">
           <widget class="QWidget" name="lastfmTab">
             <attribute name="title">
-              <string>Last.fm</string>
+              <string>Last.fm / Libre.fm</string>
             </attribute>
             <layout class="QVBoxLayout" name="lastfmLayout">
               <item>
                 <widget class="QGroupBox" name="lastfmGroup">
                   <property name="title">
-                    <string>Last.fm</string>
+                    <string>Last.fm / Libre.fm</string>
                   </property>
                   <layout class="QFormLayout" name="lastfmForm">
                     <item row="0" column="0">
                       <widget class="QLabel" name="lastfmUsernameLabel">
                         <property name="text">
-                          <string>Имя пользователя</string>
+                          <string>Имя пользователя Last.fm</string>
                         </property>
                       </widget>
                     </item>
@@ -82,7 +82,7 @@
                     <item row="1" column="0">
                       <widget class="QLabel" name="lastfmApiKeyLabel">
                         <property name="text">
-                          <string>API key</string>
+                          <string>API key Last.fm</string>
                         </property>
                       </widget>
                     </item>
@@ -93,13 +93,26 @@
                         </property>
                       </widget>
                     </item>
+                    <item row="2" column="0">
+                      <widget class="QLabel" name="librefmUsernameLabel">
+                        <property name="text">
+                          <string>Имя пользователя Libre.fm</string>
+                        </property>
+                        <property name="buddy">
+                          <cstring>librefmUsernameEdit</cstring>
+                        </property>
+                      </widget>
+                    </item>
+                    <item row="2" column="1">
+                      <widget class="QLineEdit" name="librefmUsernameEdit" />
+                    </item>
                   </layout>
                 </widget>
               </item>
               <item>
                 <widget class="QLabel" name="lastfmNote">
                   <property name="text">
-                    <string>Пароль здесь не вводится: для чтения nowplaying Last.fm требует только username и API key. В Web Scrobbler вход выполняется на странице Last.fm.</string>
+                    <string>После HTTP 403 от Last.fm приложение переключится на Libre.fm. Подключите Libre.fm в Web Scrobbler и введите имя пользователя. Для работы только с Libre.fm оставьте оба поля Last.fm пустыми.</string>
                   </property>
                   <property name="wordWrap">
                     <bool>true</bool>
@@ -132,7 +145,7 @@
                   <item>
                     <widget class="QPushButton" name="testLastfmButton">
                       <property name="text">
-                        <string>Проверить Last.fm</string>
+                        <string>Проверить подключение</string>
                       </property>
                     </widget>
                   </item>
@@ -300,7 +313,7 @@
                             <item row="0" column="0">
                               <widget class="QLabel" name="pollIntervalLabel">
                                 <property name="text">
-                                  <string>Опрос Last.fm, секунд</string>
+                                  <string>Интервал опроса, секунд</string>
                                 </property>
                               </widget>
                             </item>

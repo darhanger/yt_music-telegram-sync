@@ -12,7 +12,7 @@ import pystray
 from PIL import Image, ImageDraw
 
 from . import __version__
-from .config import default_log_path
+from .config import app_data_dir, default_log_path
 from .localization import translate
 from .service import ServiceStatus, SyncApplicationService
 
@@ -177,7 +177,7 @@ class TrayController:
         _open_path(path)
 
     def _open_data(self, _icon: pystray.Icon, _item: pystray.MenuItem) -> None:
-        path = default_log_path().parent.parent
+        path = app_data_dir()
         path.mkdir(parents=True, exist_ok=True)
         _open_path(path)
 

@@ -22,6 +22,7 @@ class StoredTrack:
     track: Track
     message_id: int
     channel_message_id: int | None = None
+    is_placeholder: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +103,7 @@ class StateStore:
                         track=track,
                         message_id=message_id,
                         channel_message_id=channel_message_id,
+                        is_placeholder=raw_entry.get("is_placeholder") is True,
                     )
                 )
             except (KeyError, TypeError, ValueError):
@@ -159,6 +161,7 @@ class StateStore:
                 "track": asdict(entry.track),
                 "message_id": entry.message_id,
                 "channel_message_id": entry.channel_message_id,
+                "is_placeholder": entry.is_placeholder,
             }
             for entry in entries
         ]

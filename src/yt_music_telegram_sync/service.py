@@ -10,7 +10,8 @@ from queue import Empty, SimpleQueue
 from typing import Literal
 
 from .audio import ArtworkLoader, PlaceholderBackend, YtDlpBackend
-from .config import AppConfig, default_session_path
+from .audio_cache import CachedAudioBackend
+from .config import AppConfig, app_data_dir, default_session_path
 from .lastfm import LastFmClient, LastFmError
 from .localization import translate
 from .models import Track
@@ -133,6 +134,7 @@ class SyncApplicationService:
         lastfm = LastFmClient(
             self.config.lastfm_api_key,
             self.config.lastfm_username,
+            librefm_username=self.config.librefm_username,
             language=self._language,
         )
         sync: TrackSyncService | None = None
@@ -145,6 +147,7 @@ class SyncApplicationService:
                 translate(
                     "service.connected",
                     self._language,
+                    provider=lastfm.provider,
                     username=user.username,
                 ),
             )
@@ -174,7 +177,10 @@ class SyncApplicationService:
                 profile_music_enabled=profile_music_enabled,
             )
             placeholder = PlaceholderBackend(artwork)
-            downloader = YtDlpBackend(artwork, cancel_event=self._stop_event)
+            downloader = CachedAudioBackend(
+                YtDlpBackend(artwork, cancel_event=self._stop_event),
+                app_data_dir() / "audio-cache",
+            )
             immediate = downloader if self.config.audio_mode == "audio" else placeholder
             replacement = downloader if self.config.audio_mode == "mixed" else None
             sync = TrackSyncService(
@@ -183,6 +189,7 @@ class SyncApplicationService:
                 placeholder,
                 cache_size=self.config.cache_size,
                 replacement_backend=replacement,
+                cached_audio=downloader if self.config.audio_mode != "placeholder" else None,
                 download_workers=self.config.download_workers,
                 initial_entries=initial_entries,
                 cache_changed=lambda entries: state.save(
@@ -191,6 +198,7 @@ class SyncApplicationService:
                             entry.track,
                             entry.message_id,
                             entry.channel_message_id,
+                            entry.is_placeholder,
                         )
                         for entry in entries
                     ),
@@ -205,7 +213,11 @@ class SyncApplicationService:
                 profile_music_enabled=profile_music_enabled,
                 language=self._language,
             )
-            self._poll_loop(lastfm, sync)
+            self._poll_loop(lastfm, sync, audio_cache=downloader)
+        except LastFmError as exc:
+            message = translate("lastfm.error", self._language, provider=lastfm.provider, error=exc)
+            log.error("%s", message)
+            self._set_status("error", message)
         except Exception as exc:
             log.exception("Сервис остановлен из-за ошибки")
             self._set_status("error", str(exc))
@@ -264,6 +276,7 @@ class SyncApplicationService:
                     if entry.channel_message_id in channel_documents
                     else None
                 ),
+                is_placeholder=entry.is_placeholder,
             )
             for entry in stored
             if entry.message_id in documents
@@ -274,6 +287,7 @@ class SyncApplicationService:
                     entry.track,
                     entry.message_id,
                     entry.channel_message_id,
+                    entry.is_placeholder,
                 )
                 for entry in restored
             ),
@@ -283,13 +297,21 @@ class SyncApplicationService:
             log.info("Восстановлено треков из предыдущего запуска: %d", len(restored))
         return restored
 
-    def _poll_loop(self, lastfm: LastFmClient, sync: TrackSyncService) -> None:
+    def _poll_loop(
+        self,
+        lastfm: LastFmClient,
+        sync: TrackSyncService,
+        *,
+        audio_cache: CachedAudioBackend | None = None,
+    ) -> None:
         absent_count = 0
         failures = 0
         last_identity: tuple[str, ...] | None = None
         idle_handled = False
 
         while not self._stop_event.is_set():
+            if audio_cache is not None:
+                audio_cache.prune()
             self._process_commands(sync)
             sync.process_ready_replacements()
 
@@ -332,15 +354,18 @@ class SyncApplicationService:
             except LastFmError as exc:
                 absent_count = 0
                 failures += 1
+                message = translate(
+                    "lastfm.error", self._language, provider=lastfm.provider, error=exc
+                )
                 if not exc.is_transient:
-                    log.error("Last.fm: %s; автоматические повторы остановлены", exc)
-                    self._set_status("error", f"Last.fm: {exc}")
+                    log.error("%s; автоматические повторы остановлены", message)
+                    self._set_status("error", message)
                     return
                 delay = min(
                     300.0, self.config.poll_interval_seconds * (2 ** min(failures, 6))
                 )
-                log.warning("Last.fm: %s; повтор через %.0f с", exc, delay)
-                self._set_status("error", f"Last.fm: {exc}")
+                log.warning("%s; повтор через %.0f с", message, delay)
+                self._set_status("error", message)
                 self._wait(delay)
                 continue
             except Exception as exc:

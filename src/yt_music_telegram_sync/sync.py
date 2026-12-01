@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Any
 
 from .audio import PlaceholderBackend, TrackBackend
+from .audio_cache import CachedAudioBackend
+from .config import app_temp_dir
 from .localization import translate
 from .models import Track
 from .telegram import TelegramError, TelegramManager
@@ -30,6 +32,7 @@ class CachedTrack:
     replacement_state: str = "none"
     replacement_path: Path | None = None
     replacement_future: Future[None] | None = None
+    is_placeholder: bool = False
 
 
 class TrackSyncService:
@@ -41,6 +44,7 @@ class TrackSyncService:
         *,
         cache_size: int,
         replacement_backend: TrackBackend | None = None,
+        cached_audio: CachedAudioBackend | None = None,
         download_workers: int = 2,
         initial_entries: list[CachedTrack] | None = None,
         cache_changed: Callable[[list[CachedTrack]], None] | None = None,
@@ -53,6 +57,7 @@ class TrackSyncService:
         self._immediate_backend = immediate_backend
         self._fallback_backend = fallback_backend
         self._replacement_backend = replacement_backend
+        self._cached_audio = cached_audio
         self._personal_channel_id = personal_channel_id
         self._profile_music_enabled = profile_music_enabled
         self._channel_enabled = personal_channel_id > 0
@@ -93,6 +98,11 @@ class TrackSyncService:
         if entry is not None:
             self._cache.move_to_end(identity)
             self._active_identity = identity
+            if entry.is_placeholder and entry.replacement_state in {"none", "applied"}:
+                if self._replace_from_cache(entry):
+                    return
+                if entry.replacement_state == "none":
+                    self._schedule_replacement(entry)
             if self._profile_music_enabled:
                 self._telegram.save_music(entry.document, unsave=True)
                 self._telegram.save_music(entry.document, unsave=False)
@@ -118,7 +128,8 @@ class TrackSyncService:
                 raise
         self._cache[identity] = entry
         self._active_identity = identity
-        self._schedule_replacement(entry)
+        if entry.is_placeholder:
+            self._schedule_replacement(entry)
         self._notify_cache_changed()
         log.info("Трек добавлен в Telegram: %s", track.display_name)
 
@@ -315,8 +326,20 @@ class TrackSyncService:
         channel_message = None
         profile_saved = False
         try:
-            if not self._immediate_backend.create(path, track):
-                self._fallback_backend.create(path, track)
+            is_placeholder = False
+            cached = (
+                self._replacement_backend is not None
+                and self._cached_audio is not None
+                and self._cached_audio.restore(path, track)
+            )
+            if not cached:
+                is_placeholder = (
+                    self._replacement_backend is not None
+                    or self._immediate_backend is self._fallback_backend
+                )
+                if not self._immediate_backend.create(path, track):
+                    self._fallback_backend.create(path, track)
+                    is_placeholder = True
             if self._profile_music_enabled:
                 profile_message, profile_document = self._telegram.send_track(
                     path, track
@@ -324,9 +347,8 @@ class TrackSyncService:
                 self._telegram.save_music(profile_document, unsave=False)
                 profile_saved = True
                 if self._channel_enabled:
-                    channel_message, _channel_document = self._telegram.send_track(
-                        path,
-                        track,
+                    channel_message, _ = self._telegram.send_document(
+                        profile_document,
                         personal_channel_id=self._personal_channel_id,
                     )
                 return CachedTrack(
@@ -336,6 +358,7 @@ class TrackSyncService:
                     channel_message_id=(
                         channel_message.id if channel_message is not None else None
                     ),
+                    is_placeholder=is_placeholder,
                 )
 
             channel_message, channel_document = self._telegram.send_track(
@@ -347,6 +370,7 @@ class TrackSyncService:
                 track=track,
                 message_id=channel_message.id,
                 document=channel_document,
+                is_placeholder=is_placeholder,
             )
         except Exception:
             if channel_message is not None:
@@ -382,6 +406,20 @@ class TrackSyncService:
             entry,
         )
 
+    def _replace_from_cache(self, entry: CachedTrack) -> bool:
+        if self._cached_audio is None:
+            return False
+        path = _temporary_mp3_path()
+        try:
+            if not self._cached_audio.restore(path, entry.track):
+                return False
+            entry.replacement_path = path
+            self._apply_replacement(entry)
+            return True
+        finally:
+            entry.replacement_path = None
+            path.unlink(missing_ok=True)
+
     def _prepare_replacement(self, entry: CachedTrack) -> None:
         path = _temporary_mp3_path()
         try:
@@ -414,6 +452,7 @@ class TrackSyncService:
             self._apply_profile_replacement(entry)
         else:
             self._apply_channel_replacement(entry)
+        entry.is_placeholder = False
         self._notify_cache_changed()
         log.info("Placeholder заменён аудиофайлом: %s", entry.track.display_name)
 
@@ -426,10 +465,11 @@ class TrackSyncService:
         channel_message = None
         try:
             self._telegram.save_music(document, unsave=False, after=after)
-            if self._channel_enabled and entry.channel_message_id is not None:
-                channel_message, _channel_document = self._telegram.send_track(
-                    entry.replacement_path,
-                    entry.track,
+            if self._channel_enabled and (
+                entry.channel_message_id is not None or entry.track.identity == self._active_identity
+            ):
+                channel_message, _ = self._telegram.send_document(
+                    document,
                     personal_channel_id=self._personal_channel_id,
                 )
             self._telegram.save_music(entry.document, unsave=True)
@@ -446,9 +486,10 @@ class TrackSyncService:
                 log.exception("Не удалось откатить замену Telegram")
             raise
 
-        if channel_message is not None and entry.channel_message_id is not None:
+        if channel_message is not None:
             try:
-                self._delete_channel_message(entry.channel_message_id)
+                if entry.channel_message_id is not None:
+                    self._delete_channel_message(entry.channel_message_id)
             except Exception:
                 try:
                     self._delete_channel_message(channel_message.id)
@@ -592,6 +633,6 @@ class TrackSyncService:
 
 
 def _temporary_mp3_path() -> Path:
-    descriptor, name = tempfile.mkstemp(prefix="ytmts-", suffix=".mp3")
+    descriptor, name = tempfile.mkstemp(prefix="ytmts-", suffix=".mp3", dir=app_temp_dir())
     os.close(descriptor)
     return Path(name)

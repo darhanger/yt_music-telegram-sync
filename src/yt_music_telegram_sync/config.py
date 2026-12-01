@@ -17,11 +17,27 @@ class ConfigurationError(ValueError):
 
 
 def app_data_dir() -> Path:
-    if os.name == "nt":
-        base = os.environ.get("APPDATA")
-        if base:
-            return Path(base) / APP_NAME
-    return Path.home() / ".config" / APP_NAME
+    base = os.environ.get("APPDATA") if os.name == "nt" else None
+    user_data = (Path(base) if base else Path.home() / ".config") / APP_NAME
+    source_dir = Path(__file__).resolve().parent.parent
+    if source_dir.name == "src" and (source_dir.parent / "pyproject.toml").is_file():
+        project_data = source_dir.parent / "data"
+        if _has_profile_data(project_data) or not _has_profile_data(user_data):
+            return project_data
+    return user_data
+
+
+def _has_profile_data(directory: Path) -> bool:
+    return any(
+        (directory / filename).is_file()
+        for filename in ("config.json", "config.draft.json", "telegram.session", "state.json")
+    )
+
+
+def app_temp_dir() -> Path:
+    path = app_data_dir() / "tmp"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
 
 
 def default_config_path() -> Path:
@@ -42,6 +58,16 @@ def default_log_path() -> Path:
 
 def default_state_path() -> Path:
     return app_data_dir() / "state.json"
+
+
+def validate_scrobbling_credentials(
+    lastfm_username: str, lastfm_api_key: str, librefm_username: str, *, language: str
+) -> None:
+    has_username = bool(lastfm_username.strip())
+    has_key = bool(lastfm_api_key.strip())
+    has_librefm = bool(librefm_username.strip())
+    if has_username != has_key or not (has_username or has_librefm):
+        raise ConfigurationError(translate("lastfm.credentials_required", language))
 
 
 @dataclass(slots=True)
@@ -65,6 +91,7 @@ class AppConfig:
     notification_sound_enabled: bool = True
     ui_language: str = "ru"
     ui_theme: str = "dark"
+    librefm_username: str = ""
 
     def validate(self) -> None:
         language = self.ui_language if self.ui_language in SUPPORTED_LANGUAGES else "ru"
@@ -72,11 +99,10 @@ class AppConfig:
             raise ConfigurationError(translate("config.language", language))
         if self.ui_theme not in {"dark", "light"}:
             raise ConfigurationError(translate("config.theme", language))
+        validate_scrobbling_credentials(
+            self.lastfm_username, self.lastfm_api_key, self.librefm_username, language=language
+        )
         missing: list[str] = []
-        if not self.lastfm_username.strip():
-            missing.append("Last.fm username")
-        if not self.lastfm_api_key.strip():
-            missing.append("Last.fm API key")
         if self.telegram_api_id <= 0:
             missing.append("Telegram API ID")
         if not self.telegram_api_hash.strip():
