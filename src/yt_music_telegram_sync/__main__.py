@@ -7,15 +7,17 @@ import sys
 import time
 from pathlib import Path
 
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QMessageBox
 
 from . import __version__
 from .config import AppConfig, ConfigurationError, default_config_path
-from .localization import translate
+from .localization import DEFAULT_LANGUAGE, translate
 from .logging_setup import configure_logging
 from .service import ServiceStatus, SyncApplicationService
 from .setup_wizard import run_setup
 from .single_instance import SingleInstance
+from .theme import app_theme, qt_application, set_qt_language
 from .tray import TrayController
 
 log = logging.getLogger(__name__)
@@ -28,9 +30,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--setup", action="store_true", help="открыть мастер настройки")
-    mode.add_argument("--tray", action="store_true", help="работать в системном трее")
-    mode.add_argument("--console", action="store_true", help="работать в консоли")
+    mode.add_argument("--setup", action="store_true", help="open the setup wizard")
+    mode.add_argument("--tray", action="store_true", help="run in the system tray")
+    mode.add_argument("--console", action="store_true", help="run in the console")
     parser.add_argument("--config", type=Path, default=default_config_path())
     parser.add_argument("--restart-wait", action="store_true", help=argparse.SUPPRESS)
     return parser
@@ -64,6 +66,8 @@ def main(argv: list[str] | None = None) -> int:
             _show_error(
                 translate("app.already_running", config.ui_language),
                 console,
+                config.ui_theme,
+                config.ui_language,
             )
             return 2
         service = SyncApplicationService(
@@ -92,13 +96,25 @@ def _console_status(status: ServiceStatus) -> None:
         log.error("%s", status.message)
 
 
-def _show_error(message: str, console: bool) -> None:
+def _show_error(
+    message: str,
+    console: bool,
+    mode: str = "system",
+    language: str = DEFAULT_LANGUAGE,
+) -> None:
     if console:
         print(message, file=sys.stderr)
     else:
-        app = QApplication.instance() or QApplication(sys.argv)
-        QMessageBox.critical(None, "YT Music → Telegram", message)
-        app.processEvents()
+        app = qt_application()
+        set_qt_language(app, language)
+        theme = app_theme(app)
+        theme.set_mode(mode)
+        box = QMessageBox(QMessageBox.Icon.Critical, "YT Music → Telegram", message)
+        box.setOption(QMessageBox.Option.DontUseNativeDialog)
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        theme.message_icon(box)
+        theme.caption(box)
+        box.exec()
 
 
 def _configure_windows_streams() -> None:

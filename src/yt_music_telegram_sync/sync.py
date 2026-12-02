@@ -15,7 +15,7 @@ from typing import Any
 from .audio import PlaceholderBackend, TrackBackend
 from .audio_cache import CachedAudioBackend
 from .config import app_temp_dir
-from .localization import translate
+from .localization import DEFAULT_LANGUAGE, LanguageSetting, translate
 from .models import Track
 from .telegram import TelegramError, TelegramManager
 
@@ -51,7 +51,7 @@ class TrackSyncService:
         playing_emoji_id: int = 0,
         personal_channel_id: int = 0,
         profile_music_enabled: bool = True,
-        language: str = "ru",
+        language: LanguageSetting = DEFAULT_LANGUAGE,
     ) -> None:
         self._telegram = telegram
         self._immediate_backend = immediate_backend

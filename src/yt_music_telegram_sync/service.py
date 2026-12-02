@@ -12,9 +12,9 @@ from typing import Literal
 from .audio import ArtworkLoader, PlaceholderBackend, YtDlpBackend
 from .audio_cache import CachedAudioBackend
 from .config import AppConfig, app_data_dir, default_session_path
-from .lastfm import LastFmClient, LastFmError
 from .localization import translate
-from .models import Track
+from .models import PlaybackError, Track
+from .scrobbling import ScrobbleClient
 from .state import StateStore, StoredTrack
 from .sync import CachedTrack, TrackSyncService
 from .telegram import TelegramManager
@@ -29,6 +29,13 @@ class ServiceStatus:
     kind: StatusKind
     message: str
     track: Track | None = None
+    translation_key: str | None = None
+    translation_values: dict[str, object] | None = None
+
+    def localized_message(self, language: str) -> str:
+        if self.translation_key is None:
+            return self.message
+        return translate(self.translation_key, language, **(self.translation_values or {}))
 
 
 StatusCallback = Callable[[ServiceStatus], None]
@@ -43,7 +50,7 @@ class SyncApplicationService:
         session_path: Path | None = None,
     ) -> None:
         self.config = config
-        self._language = config.ui_language
+        self._language = lambda: config.ui_language
         self._status_callback = status_callback
         self._session_path = session_path or default_session_path()
         self._stop_event = threading.Event()
@@ -54,6 +61,7 @@ class SyncApplicationService:
         self._status = ServiceStatus(
             "stopped",
             translate("service.stopped", self._language),
+            translation_key="service.stopped",
         )
         self._status_lock = threading.Lock()
 
@@ -95,17 +103,11 @@ class SyncApplicationService:
     def toggle_pause(self) -> bool:
         if self._paused.is_set():
             self._paused.clear()
-            self._set_status(
-                "running",
-                translate("service.resumed", self._language),
-            )
+            self._set_localized_status("running", "service.resumed")
         else:
             self._paused.set()
             self._commands.put("pause")
-            self._set_status(
-                "paused",
-                translate("service.paused", self._language),
-            )
+            self._set_localized_status("paused", "service.paused")
         self._wake_event.set()
         return self._paused.is_set()
 
@@ -117,10 +119,7 @@ class SyncApplicationService:
         self._wake_event.set()
 
     def _run(self) -> None:
-        self._set_status(
-            "starting",
-            translate("service.connecting", self._language),
-        )
+        self._set_localized_status("starting", "service.connecting")
         artwork = ArtworkLoader()
         state = StateStore()
         telegram = TelegramManager(
@@ -131,26 +130,12 @@ class SyncApplicationService:
             restore_state=state.load_telegram_restore(),
             restore_state_changed=state.save_telegram_restore,
         )
-        lastfm = LastFmClient(
-            self.config.lastfm_api_key,
-            self.config.lastfm_username,
-            librefm_username=self.config.librefm_username,
-            language=self._language,
-        )
+        scrobbling = ScrobbleClient(self.config)
         sync: TrackSyncService | None = None
         try:
             telegram.connect()
             telegram.restore_pending_presence()
-            user = lastfm.get_user()
-            self._set_status(
-                "running",
-                translate(
-                    "service.connected",
-                    self._language,
-                    provider=lastfm.provider,
-                    username=user.username,
-                ),
-            )
+            self._set_localized_status("running", "service.waiting_for_track")
             channel_enabled = self.config.telegram_output_mode in {
                 "personal_channel",
                 "profile_and_channel",
@@ -213,25 +198,18 @@ class SyncApplicationService:
                 profile_music_enabled=profile_music_enabled,
                 language=self._language,
             )
-            self._poll_loop(lastfm, sync, audio_cache=downloader)
-        except LastFmError as exc:
-            message = translate("lastfm.error", self._language, provider=lastfm.provider, error=exc)
-            log.error("%s", message)
-            self._set_status("error", message)
+            self._poll_loop(scrobbling, sync, audio_cache=downloader)
         except Exception as exc:
             log.exception("Сервис остановлен из-за ошибки")
             self._set_status("error", str(exc))
         finally:
             if sync is not None:
                 sync.close()
-            lastfm.close()
+            scrobbling.close()
             telegram.close()
             artwork.close()
             if self.status.kind != "error":
-                self._set_status(
-                    "stopped",
-                    translate("service.stopped", self._language),
-                )
+                self._set_localized_status("stopped", "service.stopped")
 
     def _restore_entries(
         self,
@@ -299,7 +277,7 @@ class SyncApplicationService:
 
     def _poll_loop(
         self,
-        lastfm: LastFmClient,
+        scrobbling: ScrobbleClient,
         sync: TrackSyncService,
         *,
         audio_cache: CachedAudioBackend | None = None,
@@ -321,12 +299,13 @@ class SyncApplicationService:
 
             started = time.monotonic()
             try:
-                track = lastfm.get_now_playing()
+                track = scrobbling.get_now_playing()
                 if track is None:
                     absent_count += 1
                     if absent_count >= self.config.absent_confirmations:
                         if not idle_handled:
                             sync.handle_no_track(self.config.remove_when_idle)
+                            scrobbling.reset_playback()
                             last_identity = None
                             idle_handled = True
                         if self.status.kind != "idle":
@@ -339,8 +318,7 @@ class SyncApplicationService:
                                 )
                                 else "service.idle"
                             )
-                            message = translate(key, self._language)
-                            self._set_status("idle", message)
+                            self._set_localized_status("idle", key)
                 else:
                     absent_count = 0
                     idle_handled = False
@@ -351,21 +329,22 @@ class SyncApplicationService:
                     if self.status.kind != "running" or self.status.track != track:
                         self._set_status("running", track.display_name, track)
                 failures = 0
-            except LastFmError as exc:
+            except PlaybackError as exc:
                 absent_count = 0
                 failures += 1
                 message = translate(
-                    "lastfm.error", self._language, provider=lastfm.provider, error=exc
+                    "lastfm.error", self._language, provider=scrobbling.provider, error=exc
                 )
                 if not exc.is_transient:
                     log.error("%s; автоматические повторы остановлены", message)
-                    self._set_status("error", message)
+                    self._set_localized_status("error", "lastfm.error", provider=scrobbling.provider, error=str(exc))
                     return
                 delay = min(
                     300.0, self.config.poll_interval_seconds * (2 ** min(failures, 6))
                 )
+                delay = max(delay, exc.retry_after_seconds or 0.0)
                 log.warning("%s; повтор через %.0f с", message, delay)
-                self._set_status("error", message)
+                self._set_localized_status("error", "lastfm.error", provider=scrobbling.provider, error=str(exc))
                 self._wait(delay)
                 continue
             except Exception as exc:
@@ -391,16 +370,10 @@ class SyncApplicationService:
             if command == "clear":
                 try:
                     sync.clear()
-                    self._set_status(
-                        "idle",
-                        translate("service.profile_cleared", self._language),
-                    )
+                    self._set_localized_status("idle", "service.profile_cleared")
                 except Exception as exc:
                     log.exception("Не удалось очистить музыку профиля")
-                    self._set_status(
-                        "error",
-                        translate("service.clear_error", self._language, error=exc),
-                    )
+                    self._set_localized_status("error", "service.clear_error", error=str(exc))
             elif command == "pause":
                 sync.handle_pause()
 
@@ -409,9 +382,10 @@ class SyncApplicationService:
         self._wake_event.clear()
 
     def _set_status(
-        self, kind: StatusKind, message: str, track: Track | None = None
+        self, kind: StatusKind, message: str, track: Track | None = None,
+        *, translation_key: str | None = None, translation_values: dict[str, object] | None = None,
     ) -> None:
-        status = ServiceStatus(kind, message, track)
+        status = ServiceStatus(kind, message, track, translation_key, translation_values)
         with self._status_lock:
             previous = self._status
             self._status = status
@@ -422,3 +396,9 @@ class SyncApplicationService:
                     self._status_callback(status)
                 except Exception:
                     log.exception("Ошибка обработчика статуса")
+
+    def _set_localized_status(self, kind: StatusKind, key: str, **values: object) -> None:
+        self._set_status(
+            kind, translate(key, self._language, **values),
+            translation_key=key, translation_values=values or None,
+        )

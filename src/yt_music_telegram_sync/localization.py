@@ -1,29 +1,56 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Literal
 
-Language = Literal["ru", "en"]
+from .localization_uk import UK_TRANSLATIONS
 
-DEFAULT_LANGUAGE: Language = "ru"
-SUPPORTED_LANGUAGES: tuple[Language, ...] = ("ru", "en")
+Language = Literal["en", "uk", "ru"]
+LanguageSetting = str | Callable[[], str]
+
+DEFAULT_LANGUAGE: Language = "en"
+SUPPORTED_LANGUAGES: tuple[Language, ...] = ("en", "uk", "ru")
 LANGUAGE_LABELS: dict[Language, str] = {
-    "ru": "Русский",
     "en": "English",
+    "uk": "Українська",
+    "ru": "Русский",
 }
 
 _TRANSLATIONS: dict[Language, dict[str, str]] = {
+    "uk": UK_TRANSLATIONS,
     "ru": {
         "window.title": "YT Music → Telegram · v{version}",
         "header.subtitle": "Текущий трек в Telegram",
         "language.label": "Язык",
-        "theme.dark": "Тёмная тема",
+        "theme.label": "Тема",
+        "theme.dark": "Тёмная",
+        "theme.light": "Светлая",
+        "theme.system": "Системная",
+        "setup.navigation": "Настройки",
+        "setup.sources_group": "Источники музыки",
+        "setup.credentials_group": "Реквизиты Telegram",
+        "setup.login_group": "Авторизация",
+        "setup.publication_group": "Публикация музыки",
+        "setup.emoji_group": "Emoji status",
+        "setup.sources_intro": "Настройте сервисы получения текущего трека.",
+        "setup.telegram_intro": "Подключите аккаунт Telegram для публикации музыки.",
+        "setup.sync_intro": "Выберите, где появится музыка и когда приложение её удалит.",
+        "setup.waiting_to_close": "Закрытие после завершения текущей операции…",
+        "setup.operation_error": "Ошибка проверки подключения. {error}",
+        "telegram.checking_session": "Проверка сессии Telegram…",
+        "dialog.ok": "ОК",
+        "dialog.yes": "Продолжить",
+        "dialog.no": "Отмена",
+        "tabs.sources": "Источники",
         "tabs.sync": "  Синхронизация  ",
         "lastfm.username": "Имя пользователя Last.fm",
         "librefm.username": "Имя пользователя Libre.fm",
+        "listenbrainz.username": "Имя пользователя ListenBrainz",
         "lastfm.note": (
-            "После HTTP 403 от Last.fm приложение переключится на Libre.fm. "
-            "Подключите Libre.fm в Web Scrobbler и введите имя пользователя. "
-            "Для работы только с Libre.fm оставьте оба поля Last.fm пустыми."
+            "Подключите Libre.fm, ListenBrainz или оба сервиса в Web Scrobbler "
+            "и укажите имена пользователя. После HTTP 403 от Last.fm приложение "
+            "возьмёт новый трек из сервиса, который первым его покажет. Оставьте "
+            "оба поля Last.fm пустыми, чтобы сразу опрашивать альтернативные сервисы."
         ),
         "credentials.show": "Показывать реквизиты",
         "lastfm.get_api_key": "Получить API key",
@@ -85,15 +112,17 @@ _TRANSLATIONS: dict[Language, dict[str, str]] = {
         "setup.phone_required": "Заполните номер телефона Telegram",
         "lastfm.credentials_required": (
             "Введите имя пользователя и API-ключ Last.fm или оставьте оба поля Last.fm "
-            "пустыми и введите имя пользователя Libre.fm."
+            "пустыми и введите имя пользователя Libre.fm или ListenBrainz."
         ),
         "lastfm.checking": "Проверка подключения…",
         "lastfm.error": "Ошибка {provider}. {error}",
         "lastfm.fallback": "Last.fm вернул HTTP 403. Переключение на Libre.fm.",
+        "lastfm.fallback_sources": "Last.fm вернул HTTP 403. Переключение на {sources}.",
         "lastfm.fallback_missing": (
-            "Сервер вернул HTTP 403. Укажите имя пользователя Libre.fm в настройках, "
+            "Сервер вернул HTTP 403. Укажите имя пользователя Libre.fm или ListenBrainz в настройках, "
             "чтобы включить резервный источник."
         ),
+        "scrobbling.new_track": "{provider} первым сообщил о треке {track}",
         "lastfm.connected_idle": (
             "Профиль {username} подключён к {provider}. Сейчас ничего не играет."
         ),
@@ -179,7 +208,7 @@ _TRANSLATIONS: dict[Language, dict[str, str]] = {
         "emoji.dialog": (
             "Откройте Telegram и установите обычный emoji status, который должен "
             "показываться во время прослушивания.\n\n"
-            "После установки вернитесь сюда и нажмите OK. Приложение считает ID "
+            "После установки вернитесь сюда и нажмите «Продолжить». Приложение считает ID "
             "и сразу восстановит ваш исходный статус.\n\n"
             "Коллекционные статусы не поддерживаются."
         ),
@@ -208,7 +237,7 @@ _TRANSLATIONS: dict[Language, dict[str, str]] = {
         "channel.dialog": (
             "Откройте Telegram → Изменить профиль → Личный канал и выберите "
             "публичный канал, в который приложение будет публиковать текущий трек.\n\n"
-            "После выбора вернитесь сюда и нажмите OK. Приложение считает ID "
+            "После выбора вернитесь сюда и нажмите «Продолжить». Приложение считает ID "
             "и сразу восстановит исходный личный канал.\n\n"
             "Группы и супергруппы Telegram не поддерживаются."
         ),
@@ -230,9 +259,7 @@ _TRANSLATIONS: dict[Language, dict[str, str]] = {
         "service.resumed": "Синхронизация возобновлена",
         "service.paused": "Синхронизация приостановлена",
         "service.connecting": "Подключение к источнику треков и Telegram…",
-        "service.connected": (
-            "Профиль {username} подключён к {provider}. Проверка текущего трека…"
-        ),
+        "service.waiting_for_track": "Проверка текущего трека…",
         "service.idle": "Сейчас ничего не играет",
         "service.idle_cleaned": (
             "Сейчас ничего не играет. Публикации приложения очищены"
@@ -246,12 +273,15 @@ _TRANSLATIONS: dict[Language, dict[str, str]] = {
         "tray.sync_now": "Синхронизировать сейчас",
         "tray.clear": "Очистить публикации приложения",
         "tray.settings": "Настройки…",
+        "tray.language_error": "Не удалось сохранить язык интерфейса. {error}",
         "tray.open_log": "Открыть журнал",
         "tray.open_data": "Открыть папку данных",
         "tray.restart": "Перезапустить",
         "tray.exit": "Выход",
         "tray.resume": "Возобновить",
         "tray.pause": "Приостановить",
+        "tray.active": "Синхронизация активна",
+        "tray.inactive": "Синхронизация остановлена",
         "tray.synced": "Синхронизировано",
         "tray.sync_error": "Ошибка синхронизации",
         "tray.cleanup_done": "Очистка завершена",
@@ -278,14 +308,34 @@ _TRANSLATIONS: dict[Language, dict[str, str]] = {
         "window.title": "YT Music → Telegram · v{version}",
         "header.subtitle": "Now playing in Telegram",
         "language.label": "Language",
-        "theme.dark": "Dark theme",
+        "theme.label": "Theme",
+        "theme.dark": "Dark",
+        "theme.light": "Light",
+        "theme.system": "System",
+        "setup.navigation": "Settings",
+        "setup.sources_group": "Music sources",
+        "setup.credentials_group": "Telegram credentials",
+        "setup.login_group": "Sign in",
+        "setup.publication_group": "Music publishing",
+        "setup.emoji_group": "Emoji status",
+        "setup.sources_intro": "Connect the services that report your current track.",
+        "setup.telegram_intro": "Connect your Telegram account to publish music.",
+        "setup.sync_intro": "Choose where your music appears and when the app removes it.",
+        "setup.waiting_to_close": "Closing when the current operation finishes…",
+        "setup.operation_error": "Connection check failed. {error}",
+        "telegram.checking_session": "Checking the Telegram session…",
+        "dialog.ok": "OK",
+        "dialog.yes": "Continue",
+        "dialog.no": "Cancel",
+        "tabs.sources": "Sources",
         "tabs.sync": "  Synchronization  ",
         "lastfm.username": "Last.fm username",
         "librefm.username": "Libre.fm username",
+        "listenbrainz.username": "ListenBrainz username",
         "lastfm.note": (
-            "The app switches to Libre.fm when Last.fm returns HTTP 403. "
-            "Connect Libre.fm in Web Scrobbler and enter your username here. "
-            "To use Libre.fm alone, leave both Last.fm fields blank."
+            "Connect Libre.fm, ListenBrainz, or both in Web Scrobbler and enter your usernames. "
+            "If Last.fm returns HTTP 403, the app uses the first service to report a new track. "
+            "Leave both Last.fm fields blank to start polling the alternatives immediately."
         ),
         "credentials.show": "Show credentials",
         "lastfm.get_api_key": "Get API key",
@@ -347,15 +397,17 @@ _TRANSLATIONS: dict[Language, dict[str, str]] = {
         "setup.phone_required": "Enter the Telegram phone number",
         "lastfm.credentials_required": (
             "Enter a Last.fm username and API key, or leave both Last.fm fields blank "
-            "and enter your Libre.fm username."
+            "and enter your Libre.fm or ListenBrainz username."
         ),
         "lastfm.checking": "Testing the connection…",
         "lastfm.error": "{provider} error. {error}",
         "lastfm.fallback": "Last.fm returned HTTP 403. Switching to Libre.fm.",
+        "lastfm.fallback_sources": "Last.fm returned HTTP 403. Switching to {sources}.",
         "lastfm.fallback_missing": (
-            "The server returned HTTP 403. Enter your Libre.fm username in Settings "
+            "The server returned HTTP 403. Enter your Libre.fm or ListenBrainz username in Settings "
             "to enable the fallback."
         ),
+        "scrobbling.new_track": "{provider} reported {track} first",
         "lastfm.connected_idle": (
             "Connected to {provider} as {username}. Nothing is playing now."
         ),
@@ -441,7 +493,7 @@ _TRANSLATIONS: dict[Language, dict[str, str]] = {
         "emoji.dialog": (
             "Open Telegram and set the regular emoji status that should appear "
             "while you are listening.\n\n"
-            "Return here after setting it and click OK. The application will read "
+            "Return here after setting it and click Continue. The application will read "
             "its ID and immediately restore your original status.\n\n"
             "Collectible statuses are not supported."
         ),
@@ -470,7 +522,7 @@ _TRANSLATIONS: dict[Language, dict[str, str]] = {
         "channel.dialog": (
             "Open Telegram → Edit Profile → Personal Channel and select the public "
             "channel where the application should publish the current track.\n\n"
-            "Return here after selecting it and click OK. The application will read "
+            "Return here after selecting it and click Continue. The application will read "
             "its ID and immediately restore your original personal channel.\n\n"
             "Telegram groups and supergroups are not supported."
         ),
@@ -492,9 +544,7 @@ _TRANSLATIONS: dict[Language, dict[str, str]] = {
         "service.resumed": "Synchronization resumed",
         "service.paused": "Synchronization paused",
         "service.connecting": "Connecting to the track source and Telegram…",
-        "service.connected": (
-            "Connected to {provider} as {username}. Checking now playing…"
-        ),
+        "service.waiting_for_track": "Checking now playing…",
         "service.idle": "Nothing is playing now",
         "service.idle_cleaned": (
             "Nothing is playing now. Application posts were cleared"
@@ -508,12 +558,15 @@ _TRANSLATIONS: dict[Language, dict[str, str]] = {
         "tray.sync_now": "Synchronize now",
         "tray.clear": "Clear application posts",
         "tray.settings": "Settings…",
+        "tray.language_error": "Could not save the interface language. {error}",
         "tray.open_log": "Open log",
         "tray.open_data": "Open data folder",
         "tray.restart": "Restart",
         "tray.exit": "Exit",
         "tray.resume": "Resume",
         "tray.pause": "Pause",
+        "tray.active": "Synchronization active",
+        "tray.inactive": "Synchronization stopped",
         "tray.synced": "Synchronized",
         "tray.sync_error": "Synchronization error",
         "tray.cleanup_done": "Cleanup complete",
@@ -540,13 +593,15 @@ _TRANSLATIONS: dict[Language, dict[str, str]] = {
 
 
 def normalize_language(value: str) -> Language:
-    if value == "en":
-        return "en"
-    return DEFAULT_LANGUAGE
+    match value:
+        case "en" | "uk" | "ru":
+            return value
+        case _:
+            return DEFAULT_LANGUAGE
 
 
-def translate(key: str, language: str, **values: object) -> str:
-    resolved = normalize_language(language)
+def translate(key: str, language: LanguageSetting, **values: object) -> str:
+    resolved = normalize_language(language() if callable(language) else language)
     template = _TRANSLATIONS[resolved].get(key)
     if template is None:
         template = _TRANSLATIONS[DEFAULT_LANGUAGE].get(key, key)

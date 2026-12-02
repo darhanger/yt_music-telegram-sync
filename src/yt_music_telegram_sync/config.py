@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import Any
 
-from .localization import SUPPORTED_LANGUAGES, translate
+from .localization import DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES, translate
 
 APP_NAME = "YTMusicTelegramSync"
 
@@ -17,21 +17,15 @@ class ConfigurationError(ValueError):
 
 
 def app_data_dir() -> Path:
-    base = os.environ.get("APPDATA") if os.name == "nt" else None
-    user_data = (Path(base) if base else Path.home() / ".config") / APP_NAME
     source_dir = Path(__file__).resolve().parent.parent
     if source_dir.name == "src" and (source_dir.parent / "pyproject.toml").is_file():
-        project_data = source_dir.parent / "data"
-        if _has_profile_data(project_data) or not _has_profile_data(user_data):
-            return project_data
-    return user_data
+        return source_dir.parent / "data"
 
-
-def _has_profile_data(directory: Path) -> bool:
-    return any(
-        (directory / filename).is_file()
-        for filename in ("config.json", "config.draft.json", "telegram.session", "state.json")
-    )
+    if os.name == "nt":
+        base = os.environ.get("APPDATA")
+        if base:
+            return Path(base) / APP_NAME
+    return Path.home() / ".config" / APP_NAME
 
 
 def app_temp_dir() -> Path:
@@ -61,12 +55,18 @@ def default_state_path() -> Path:
 
 
 def validate_scrobbling_credentials(
-    lastfm_username: str, lastfm_api_key: str, librefm_username: str, *, language: str
+    lastfm_username: str,
+    lastfm_api_key: str,
+    librefm_username: str,
+    listenbrainz_username: str = "",
+    *,
+    language: str,
 ) -> None:
     has_username = bool(lastfm_username.strip())
     has_key = bool(lastfm_api_key.strip())
     has_librefm = bool(librefm_username.strip())
-    if has_username != has_key or not (has_username or has_librefm):
+    has_listenbrainz = bool(listenbrainz_username.strip())
+    if has_username != has_key or not (has_username or has_librefm or has_listenbrainz):
         raise ConfigurationError(translate("lastfm.credentials_required", language))
 
 
@@ -89,18 +89,23 @@ class AppConfig:
     telegram_playing_emoji_id: int = 0
     notifications_enabled: bool = True
     notification_sound_enabled: bool = True
-    ui_language: str = "ru"
+    ui_language: str = DEFAULT_LANGUAGE
     ui_theme: str = "dark"
     librefm_username: str = ""
+    listenbrainz_username: str = ""
 
     def validate(self) -> None:
-        language = self.ui_language if self.ui_language in SUPPORTED_LANGUAGES else "ru"
+        language = self.ui_language if self.ui_language in SUPPORTED_LANGUAGES else DEFAULT_LANGUAGE
         if self.ui_language not in SUPPORTED_LANGUAGES:
             raise ConfigurationError(translate("config.language", language))
-        if self.ui_theme not in {"dark", "light"}:
+        if self.ui_theme not in {"dark", "light", "system"}:
             raise ConfigurationError(translate("config.theme", language))
         validate_scrobbling_credentials(
-            self.lastfm_username, self.lastfm_api_key, self.librefm_username, language=language
+            self.lastfm_username,
+            self.lastfm_api_key,
+            self.librefm_username,
+            self.listenbrainz_username,
+            language=language,
         )
         missing: list[str] = []
         if self.telegram_api_id <= 0:
@@ -146,19 +151,19 @@ class AppConfig:
             raw = json.loads(config_path.read_text(encoding="utf-8"))
         except FileNotFoundError as exc:
             raise ConfigurationError(
-                translate("config.not_created", "ru")
+                translate("config.not_created", DEFAULT_LANGUAGE)
             ) from exc
         except (OSError, json.JSONDecodeError) as exc:
             raise ConfigurationError(
-                translate("config.read_failed", "ru", error=exc)
+                translate("config.read_failed", DEFAULT_LANGUAGE, error=exc)
             ) from exc
 
         if not isinstance(raw, dict):
             raise ConfigurationError(
                 translate(
                     "config.invalid",
-                    "ru",
-                    error="корневое значение JSON должно быть объектом",
+                    DEFAULT_LANGUAGE,
+                    error="the JSON root must be an object",
                 )
             )
 
@@ -171,7 +176,7 @@ class AppConfig:
         except ConfigurationError:
             raise
         except (AttributeError, TypeError) as exc:
-            language = str(raw.get("ui_language", "ru"))
+            language = str(raw.get("ui_language", DEFAULT_LANGUAGE))
             raise ConfigurationError(
                 translate("config.invalid", language, error=exc)
             ) from exc

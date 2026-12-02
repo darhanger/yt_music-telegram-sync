@@ -11,7 +11,7 @@ from telethon import TelegramClient, functions, types, utils
 from telethon.errors import SessionPasswordNeededError
 
 from .config import ConfigurationError
-from .localization import translate
+from .localization import DEFAULT_LANGUAGE, LanguageSetting, translate
 from .telegram import TelegramError, _emoji_status_for_update
 
 
@@ -83,7 +83,7 @@ async def _telegram_capture_playing_emoji(
     api_hash: str,
     selection_prompt: Callable[[], bool],
     *,
-    language: str = "ru",
+    language: LanguageSetting = DEFAULT_LANGUAGE,
 ) -> int | None:
     client = TelegramClient(str(session_path), api_id, api_hash)
     original_status = None
@@ -136,7 +136,7 @@ async def _telegram_capture_personal_channel(
     api_hash: str,
     selection_prompt: Callable[[], bool],
     *,
-    language: str = "ru",
+    language: LanguageSetting = DEFAULT_LANGUAGE,
 ) -> tuple[int, str] | None:
     client = TelegramClient(str(session_path), api_id, api_hash)
     original_channel = None

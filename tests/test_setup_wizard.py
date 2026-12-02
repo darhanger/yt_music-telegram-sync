@@ -10,13 +10,12 @@ import httpx
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QTimer  # noqa: E402
+from PySide6.QtCore import Qt, QThreadPool, QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QLineEdit, QPushButton  # noqa: E402
 from telethon import functions, types
 from telethon.errors import SessionPasswordNeededError
 
 from yt_music_telegram_sync.config import AppConfig
-from yt_music_telegram_sync.lastfm import LastFmClient
 from yt_music_telegram_sync.setup_wizard import (
     SetupWizard,
     _telegram_capture_personal_channel,
@@ -106,9 +105,7 @@ class _ChannelSelectionClient:
 
     async def __call__(self, request):
         if isinstance(request, functions.users.GetFullUserRequest):
-            return Mock(
-                full_user=Mock(personal_channel_id=self.channel_id)
-            )
+            return Mock(full_user=Mock(personal_channel_id=self.channel_id))
         if isinstance(request, functions.channels.GetAdminedPublicChannelsRequest):
             return Mock(chats=self.channels)
         if isinstance(request, functions.account.UpdatePersonalChannelRequest):
@@ -120,6 +117,7 @@ class _ChannelSelectionClient:
             return True
         raise AssertionError(type(request))
 
+
 class TelegramSetupTests(unittest.TestCase):
     def setUp(self) -> None:
         _TwoFactorClient.instances.clear()
@@ -127,9 +125,7 @@ class TelegramSetupTests(unittest.TestCase):
         _ChannelSelectionClient.instances.clear()
 
     def test_code_and_2fa_password_use_same_connection(self) -> None:
-        with patch(
-            "yt_music_telegram_sync.setup_backend.TelegramClient", _TwoFactorClient
-        ):
+        with patch("yt_music_telegram_sync.setup_backend.TelegramClient", _TwoFactorClient):
             needs_password = asyncio.run(
                 _telegram_sign_in(
                     Path("session"),
@@ -151,9 +147,7 @@ class TelegramSetupTests(unittest.TestCase):
         self.assertTrue(client.disconnected)
 
     def test_cancelled_2fa_reports_that_new_code_is_required(self) -> None:
-        with patch(
-            "yt_music_telegram_sync.setup_backend.TelegramClient", _TwoFactorClient
-        ):
+        with patch("yt_music_telegram_sync.setup_backend.TelegramClient", _TwoFactorClient):
             needs_password = asyncio.run(
                 _telegram_sign_in(
                     Path("session"),
@@ -172,19 +166,15 @@ class TelegramSetupTests(unittest.TestCase):
 
     def test_emoji_selection_restores_original_status(self) -> None:
         def select_emoji() -> bool:
-            _EmojiSelectionClient.instances[0].status = types.EmojiStatus(
-                document_id=200
-            )
+            _EmojiSelectionClient.instances[0].status = types.EmojiStatus(document_id=200)
             return True
 
         with patch(
-                "yt_music_telegram_sync.setup_backend.TelegramClient",
+            "yt_music_telegram_sync.setup_backend.TelegramClient",
             _EmojiSelectionClient,
         ):
             document_id = asyncio.run(
-                _telegram_capture_playing_emoji(
-                    Path("session"), 123, "hash", select_emoji
-                )
+                _telegram_capture_playing_emoji(Path("session"), 123, "hash", select_emoji)
             )
 
         client = _EmojiSelectionClient.instances[0]
@@ -198,13 +188,11 @@ class TelegramSetupTests(unittest.TestCase):
             return True
 
         with patch(
-                "yt_music_telegram_sync.setup_backend.TelegramClient",
+            "yt_music_telegram_sync.setup_backend.TelegramClient",
             _ChannelSelectionClient,
         ):
             selected = asyncio.run(
-                _telegram_capture_personal_channel(
-                    Path("session"), 123, "hash", select_channel
-                )
+                _telegram_capture_personal_channel(Path("session"), 123, "hash", select_channel)
             )
 
         client = _ChannelSelectionClient.instances[0]
@@ -234,7 +222,8 @@ class QtSetupTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             wizard, _, _ = self._wizard(directory, config)
             QTimer.singleShot(0, wizard._cancel)
-            self.assertFalse(wizard.run())
+            with patch.object(wizard, "_check_telegram_session"):
+                self.assertFalse(wizard.run())
 
     def test_designer_form_saves_settings_and_language_theme(self) -> None:
         config = AppConfig(
@@ -247,12 +236,13 @@ class QtSetupTests(unittest.TestCase):
             wizard, config_path, draft_path = self._wizard(directory, config)
             self.assertEqual(
                 wizard._widget("titleLabel", QLabel).text(),
-                "♫  YT Music → Telegram",
+                "YT Music → Telegram",
             )
             wizard._widget("downloadWorkersEdit", QLineEdit).setText("3")
+            wizard._widget("listenbrainzUsernameEdit", QLineEdit).setText("brainz-user")
             wizard._widget("notificationsEnabledCheck", QCheckBox).setChecked(False)
             wizard.language_combo.setCurrentIndex(wizard.language_combo.findData("en"))
-            wizard.dark_mode.setChecked(False)
+            wizard.theme_combo.setCurrentIndex(wizard.theme_combo.findData("light"))
             with patch(
                 "yt_music_telegram_sync.setup_wizard.default_draft_config_path",
                 return_value=draft_path,
@@ -261,6 +251,7 @@ class QtSetupTests(unittest.TestCase):
             loaded = AppConfig.load(config_path)
         self.assertTrue(wizard.saved)
         self.assertEqual(loaded.download_workers, 3)
+        self.assertEqual(loaded.listenbrainz_username, "brainz-user")
         self.assertFalse(loaded.notifications_enabled)
         self.assertEqual(loaded.ui_language, "en")
         self.assertEqual(loaded.ui_theme, "light")
@@ -283,22 +274,27 @@ class QtSetupTests(unittest.TestCase):
             username = request.url.params["user"].upper()
             return httpx.Response(200, json={"user": {"name": username}})
 
-        def make_client(*args, **kwargs) -> LastFmClient:
-            return LastFmClient(*args, transport=httpx.MockTransport(handler), **kwargs)
+        http_client = httpx.Client
+
+        def make_client(*args, **kwargs) -> httpx.Client:
+            kwargs["transport"] = httpx.MockTransport(handler)
+            return http_client(*args, **kwargs)
 
         with tempfile.TemporaryDirectory() as directory:
             wizard, _, draft_path = self._wizard(directory, config)
             with (
-                patch("yt_music_telegram_sync.setup_wizard.LastFmClient", side_effect=make_client),
-                patch("yt_music_telegram_sync.setup_wizard.QMessageBox.information") as notice,
+                patch("yt_music_telegram_sync.lastfm.httpx.Client", side_effect=make_client),
                 patch(
                     "yt_music_telegram_sync.setup_wizard.default_draft_config_path",
                     return_value=draft_path,
                 ),
             ):
                 wizard._widget("testLastfmButton", QPushButton).click()
-            notice.assert_called_once()
-            self.assertEqual(notice.call_args.args[1], "Libre.fm")
+                self.assertEqual(wizard._status_state, "pending")
+                self.assertTrue(QThreadPool.globalInstance().waitForDone(3000))
+                self.app.processEvents()
+            self.assertEqual(wizard._status_state, "success")
+            self.assertIn("Libre.fm", wizard._widget("statusLabel", QLabel).text())
             saved = AppConfig.load(draft_path)
             self.assertEqual(saved.lastfm_username, "last-user")
             self.assertEqual(saved.librefm_username, "LIBRE-USER")
@@ -347,14 +343,10 @@ class QtSetupTests(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as directory:
             wizard, _, _ = self._wizard(directory, config)
-            wizard.output_mode.setCurrentIndex(
-                wizard.output_mode.findData("profile_and_channel")
-            )
+            wizard.output_mode.setCurrentIndex(wizard.output_mode.findData("profile_and_channel"))
             self.assertTrue(wizard._widget("personalChannelEdit", QLineEdit).isEnabled())
             self.assertTrue(wizard._widget("removeWhenIdleCheck", QCheckBox).isEnabled())
-            wizard.output_mode.setCurrentIndex(
-                wizard.output_mode.findData("personal_channel")
-            )
+            wizard.output_mode.setCurrentIndex(wizard.output_mode.findData("personal_channel"))
             self.assertFalse(wizard._widget("removeWhenIdleCheck", QCheckBox).isEnabled())
             self.assertFalse(wizard._widget("playingEmojiEdit", QLineEdit).isEnabled())
             wizard._widget("emojiEnabledCheck", QCheckBox).setChecked(True)
@@ -373,7 +365,63 @@ class QtSetupTests(unittest.TestCase):
             wizard, _, _ = self._wizard(directory, config)
             wizard._set_status("Authorized", "success")
             self.assertEqual(wizard._widget("statusLabel", QLabel).text(), "Authorized")
-            self.assertIn("#68d391", wizard._widget("statusIndicator", QLabel).styleSheet())
+            self.assertEqual(wizard._widget("statusIndicator", QLabel).property("tone"), "success")
+            self.assertEqual(wizard._theme.colors["success"], "#48CF91")
+            wizard._cancel()
+
+    def test_navigation_keeps_values_and_saves_exact_identifiers(self) -> None:
+        config = AppConfig(
+            listenbrainz_username="listener",
+            telegram_api_id=123,
+            telegram_api_hash="hash",
+            telegram_output_mode="profile_and_channel",
+            telegram_personal_channel_id=123,
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            wizard, config_path, draft_path = self._wizard(directory, config)
+            wizard._navigation.setCurrentRow(2)
+            self.assertEqual(wizard._pages.currentIndex(), 2)
+            wizard._widget("emojiEnabledCheck", QCheckBox).setChecked(True)
+            wizard._set_text("playingEmojiEdit", "9223372036854775806")
+            wizard._set_text("personalChannelEdit", "9223372036854775807")
+            wizard._navigation.setCurrentRow(1)
+            wizard._set_text("telegramCodeEdit", "135790")
+            wizard._set_text("telegramPasswordEdit", "wont-be-written-to-disk")
+            self.assertEqual(
+                wizard._widget("telegramCodeEdit", QLineEdit).echoMode(),
+                QLineEdit.EchoMode.Password,
+            )
+            wizard._navigation.setCurrentRow(0)
+            self.assertEqual(wizard._text("personalChannelEdit"), "9223372036854775807")
+            with patch(
+                "yt_music_telegram_sync.setup_wizard.default_draft_config_path",
+                return_value=draft_path,
+            ):
+                wizard._save()
+            saved = AppConfig.load(config_path)
+            self.assertEqual(saved.telegram_personal_channel_id, 9223372036854775807)
+            self.assertEqual(saved.telegram_playing_emoji_id, 9223372036854775806)
+            payload = config_path.read_text(encoding="utf-8")
+            self.assertNotIn("135790", payload)
+            self.assertNotIn("wont-be-written-to-disk", payload)
+
+    def test_system_theme_follows_the_qt_color_scheme_signal(self) -> None:
+        config = AppConfig(
+            listenbrainz_username="listener",
+            telegram_api_id=123,
+            telegram_api_hash="hash",
+            ui_theme="system",
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            wizard, _, _ = self._wizard(directory, config)
+            hints = self.app.styleHints()
+            with patch.object(hints, "colorScheme", return_value=Qt.ColorScheme.Dark) as scheme:
+                hints.colorSchemeChanged.emit(Qt.ColorScheme.Dark)
+                self.assertEqual(wizard._theme.colors["background"], "#242428")
+                scheme.return_value = Qt.ColorScheme.Light
+                hints.colorSchemeChanged.emit(Qt.ColorScheme.Light)
+                self.assertEqual(wizard._theme.colors["background"], "#F9F9FB")
+                self.assertEqual(wizard._config_from_form().ui_theme, "system")
             wizard._cancel()
 
 

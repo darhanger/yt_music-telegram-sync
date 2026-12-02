@@ -4,7 +4,7 @@
   <img src="docs/assets/banner.svg" width="100%" alt="YT Music Telegram Sync — Last.fm now playing bridge">
 </p>
 
-<h1 align="center">YT Music → Last.fm / Libre.fm → Telegram</h1>
+<h1 align="center">YT Music → Last.fm / Libre.fm / ListenBrainz → Telegram</h1>
 
 <p align="center">
   A local Windows application that displays your current music<br>
@@ -19,12 +19,7 @@
   <img alt="Unlicense" src="https://img.shields.io/badge/license-Unlicense-green">
 </p>
 
-The application reads the current track from Last.fm or Libre.fm, creates a Telegram audio file with metadata, and adds it to your profile music or posts it temporarily in your personal channel. Playback can come from YouTube Music or another player that sends now playing updates to either service.
-
-> [!IMPORTANT]
-> **Last.fm Pro is required to read tracks through the Last.fm API from December 1, 2026.** The owner of the API key needs an active Pro subscription for the read methods this app uses, including `user.getRecentTracks`. Existing keys can still send scrobbles for free. [Last.fm announcement](https://support.last.fm/t/api-update-pro-will-not-be-required-to-use-scrobbling-methods/121188)
->
-> **Libre.fm is the free alternative in v1.2.4.** Connect Libre.fm in your scrobbler and enter your Libre.fm username in the app. If Last.fm returns HTTP 403, the app automatically switches to Libre.fm until restart. Leave both Last.fm fields blank to use Libre.fm alone.
+The application reads the current track from Last.fm, Libre.fm, or ListenBrainz, creates a Telegram audio file with metadata, and adds it to your profile music or posts it temporarily in your personal channel. Playback can come from YouTube Music or another player that sends now playing updates to a configured service.
 
 > [!IMPORTANT]
 > This is not a Telegram Bot API bot. Bot API cannot modify a user's profile music, so the application signs in locally as your Telegram client through Telethon. Never share your `telegram.session` file.
@@ -34,7 +29,7 @@ The application reads the current track from Last.fm or Libre.fm, creates a Tele
 ```mermaid
 flowchart LR
     YT[YouTube Music] --> S[Web Scrobbler<br>or Pano Scrobbler]
-    S --> LF[Last.fm / Libre.fm<br>nowplaying]
+    S --> LF[Last.fm / Libre.fm / ListenBrainz<br>nowplaying]
     LF --> APP[YT Music<br>Telegram Sync]
     APP --> SM[Saved Messages]
     SM --> TG[Telegram<br>Music on Profile]
@@ -51,7 +46,7 @@ The application:
 - removes tracks added during the listening session after playback stops;
 - can set a Telegram Premium emoji status while `nowplaying` is active and restore the previous one;
 - can temporarily assign a selected public channel to the profile, keep a bounded track history there, and restore the previous personal channel;
-- provides Russian and English localization for the setup window and system tray;
+- provides English, Ukrainian, and Russian localization for the setup window and system tray;
 - lets you disable tray notifications or keep them visible without sound;
 - supports pause, manual synchronization, and cleanup from the tray menu;
 - never stores your Last.fm password, Telegram login code, or Telegram 2FA password.
@@ -62,7 +57,7 @@ The application:
 
 - Windows 10 or 11;
 - Python 3.11 or newer; Python 3.12 x64 is recommended;
-- a Telegram account and a track source. Use Last.fm with a [Pro API key](https://www.last.fm/api/account/create) or [Libre.fm](https://libre.fm/) with your username;
+- a Telegram account and at least one track source. Use Last.fm with a [Pro API key](https://www.last.fm/api/account/create), [Libre.fm](https://libre.fm/), or [ListenBrainz](https://listenbrainz.org/);
 - Telegram `api_id` and `api_hash` from [my.telegram.org/apps](https://my.telegram.org/apps);
 - a scrobbler that supports your chosen track source;
 - FFmpeg only for the `mixed` and `audio` modes.
@@ -80,8 +75,8 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 The script locates a compatible installed Python, creates `.venv`, installs the application, and opens the setup wizard. If Python is missing and `winget` is available, it offers to install Python 3.12. Then:
 
-1. Select **Русский** or **English** in the upper-right corner.
-2. In **Last.fm / Libre.fm**, enter your Last.fm username and API key. Enter your **Libre.fm username** to enable fallback. Leave both Last.fm fields blank to use Libre.fm alone.
+1. Select **English**, **Українська**, or **Русский** in the header. English is used by default.
+2. In **Sources**, enter your Libre.fm and ListenBrainz usernames to use both services. Each works on its own. To give Last.fm priority, also enter its username and API key.
 3. Select **Test connection**. The result shows which service responded.
 4. Enter your Telegram API ID, API hash, and phone number in international format.
 5. Select **Send code**, then enter the Telegram login code.
@@ -95,11 +90,15 @@ During initial installation, the window closes after saving; then open `start_tr
 > [!NOTE]
 > The API requires your Last.fm username, not your email address. The username is part of your profile URL: `last.fm/user/USERNAME`.
 
-## Sending YouTube Music to Last.fm and Libre.fm
+## Sending now playing updates from YouTube Music
 
-In a browser, install [Web Scrobbler](https://webscrobbler.com/) and allow it to run on `music.youtube.com`. Open **Accounts** in the extension settings and connect your chosen service. Connect both accounts to use automatic fallback.
+In a browser, install [Web Scrobbler](https://webscrobbler.com/) and allow it to run on `music.youtube.com`. Open **Accounts** in the extension settings and connect both Libre.fm and ListenBrainz to send the same playback to both. The app reads from either service using just your username.
 
-If Last.fm returns HTTP 403, the app polls Libre.fm until restart. At the next launch, it tries Last.fm first when its credentials are configured. Reading tracks from Libre.fm only requires your username. For a new Libre.fm account, the API exposes the current track after the first completed scrobble.
+The app polls Libre.fm and ListenBrainz in parallel and uses whichever reports the new track first. If Last.fm credentials are configured, the app uses Last.fm first and starts polling the alternatives after HTTP 403. Last.fm now requires Pro for the API methods that read tracks. [Last.fm announcement](https://support.last.fm/t/api-update-pro-will-not-be-required-to-use-scrobbling-methods/121188)
+
+If Libre.fm or ListenBrainz returns HTTP 403, the app pauses requests to that service for one minute and continues polling the other. The blocked service can rejoin automatically when it responds again.
+
+For a new Libre.fm account, the API exposes the current track after the first completed scrobble.
 
 On Android, you can use the official Last.fm app or Pano Scrobbler. External scrobbling from the native YouTube Music app is limited on iOS; a practical alternative is YouTube Music in Safari with a compatible scrobbler.
 
@@ -122,7 +121,7 @@ ffmpeg -version
 
 Audio is located through `yt-dlp` using the artist and title. Last.fm does not provide the original YouTube `videoId`, so the result may occasionally be another version, a remix, or a live recording. The application falls back to a placeholder when audio cannot be found.
 
-In `mixed` and `audio` modes, finished MP3s are stored for 30 days after download in the `audio-cache` folder in the app’s data directory. Replaying a track during that period can skip searching, downloading, and encoding. `yt-dlp` selects the best available audio stream, and FFmpeg uses 320 kbps when converting to MP3. The application uses Deno or Node.js for YouTube formats that require JavaScript when a supported runtime is on `PATH`.
+In `mixed` and `audio` modes, finished MP3s are stored for 30 days after download in `data\audio-cache`. Replaying a track during that period can skip searching, downloading, and encoding. `yt-dlp` selects the best available audio stream, and FFmpeg uses 320 kbps when converting to MP3. The application uses Deno or Node.js for YouTube formats that require JavaScript when a supported runtime is on `PATH`.
 
 > [!WARNING]
 > Downloading and republishing audio may be governed by the service terms and copyright law in your jurisdiction. You are responsible for how you use the `mixed` and `audio` modes.
@@ -140,6 +139,7 @@ The tray menu lets you:
 - remove profile music created by the application;
 - remove the application's channel posts;
 - edit settings;
+- switch the interface language from **Language**;
 - open the log or application data directory;
 - restart or exit the application.
 
@@ -162,11 +162,11 @@ Press `Ctrl+C` to stop it.
 | Option | Purpose |
 |---|---|
 | Language | Switches the setup window immediately; after saving, the tray menu and notifications use the same language |
-| Polling interval | Time between requests to the active service. The minimum is 3 seconds, and 5–10 seconds is recommended |
+| Polling interval | Time between checks for a new track. The minimum is 3 seconds, and 5–10 seconds is recommended |
 | Checks before idle | Number of empty responses required to confirm playback has stopped; 3 is recommended |
 | Tracks in history | Maximum LRU history size for the selected destination(s) |
 | Parallel downloads | Number of background download workers used by `mixed` mode |
-| Interface theme | Switches between the modern dark theme and the light theme; dark is the default |
+| Interface theme | Choose dark, light, or system. System mode follows Windows appearance changes live. |
 | Music destination | `Profile` saves the history to Music on Profile; `Personal channel` publishes it to the channel; `Profile + channel` does both without downloading twice |
 | Now playing channel | ID of a public broadcast channel; **Select…** reads it from the Telegram profile settings |
 | Emoji status while nowplaying | The checkbox enables automatic status changes; the selected custom emoji ID is retained while disabled |
@@ -183,8 +183,6 @@ In **Personal channel** mode, the wizard similarly asks you to temporarily choos
 In **Profile + channel** mode, the application uploads the file to Saved Messages and reuses the returned Telegram document for Music on Profile and the channel. The same bounded LRU history is retained in both places. On idle, all channel posts are deleted. Profile music is removed only when **Remove profile music when now playing disappears** is enabled.
 
 ## Data and security
-
-New installations from the source ZIP store their data in `data\` alongside the app. Existing Windows profiles in `%APPDATA%\YTMusicTelegramSync\` continue to use that directory unless a profile is already configured in `data\`. Wheel installations use the user data directory.
 
 When installed from the project folder, user data lives in `data` next to `start_tray.vbs`. Close the application and move the entire `data` folder when relocating it.
 
@@ -228,7 +226,7 @@ The application waits for `nowplaying` to disappear and for several empty respon
 <details>
 <summary><strong>Mixed mode does not replace the placeholder</strong></summary>
 
-Check `ffmpeg -version`, YouTube connectivity, and the app log via **Open log** in the tray. If audio cannot be located, the placeholder intentionally remains in the profile.
+Check `ffmpeg -version`, YouTube connectivity, and `data\logs\app.log`. If audio cannot be located, the placeholder intentionally remains in the profile.
 </details>
 
 <details>
@@ -281,17 +279,17 @@ The application version has a single source in `yt_music_telegram_sync.__version
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
-.\release.ps1 -Version 1.2.4 -Push
+.\release.ps1 -Version 2.0.0 -Push
 ```
 
-Every push to `main` runs CI without publishing a GitHub Release. Use the command above to publish a release: the script creates a release commit when needed, creates the stable `v1.2.4` tag, and pushes both. Pushing that tag starts the release workflow, verifies the version, and publishes a regular GitHub Release with a wheel and source ZIP. See [CONTRIBUTING.md](CONTRIBUTING.md) or [CONTRIBUTING_RU.md](CONTRIBUTING_RU.md).
+Every push to `main` runs CI without publishing a GitHub Release. Use the command above to publish a release: the script creates a release commit when needed, creates the stable `v2.0.0` tag, and pushes both. Pushing that tag starts the release workflow, verifies the version, and publishes a regular GitHub Release with a wheel and source ZIP. See [CONTRIBUTING.md](CONTRIBUTING.md) or [CONTRIBUTING_RU.md](CONTRIBUTING_RU.md).
 
 Project structure:
 
 ```text
 src/yt_music_telegram_sync/  application and CLI
   assets/setup_wizard.ui   Qt Designer setup form
-  assets/*.qss             dark and light form themes
+  assets/fluent.qss        shared Qt styles for settings, dialogs, and the tray
 tests/                       unit and regression tests
 .github/workflows/           Windows CI for Python 3.11–3.14
 setup.ps1                    installation and initial setup
@@ -308,6 +306,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
 
 ## Origin and license
 
-This project was inspired by [therepanic/spotify-telegram-sync](https://github.com/therepanic/spotify-telegram-sync), and reads `nowplaying` from Last.fm or Libre.fm. It focuses on a local Windows GUI/system-tray workflow.
+This project was inspired by [therepanic/spotify-telegram-sync](https://github.com/therepanic/spotify-telegram-sync) and runs locally in the Windows system tray.
 
 The code is released into the public domain under the [Unlicense](LICENSE). This project is not affiliated with YouTube, Last.fm, Telegram, or any content rights holder.

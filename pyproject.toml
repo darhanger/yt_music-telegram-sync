@@ -28,7 +28,6 @@ dependencies = [
     "mutagen>=1.47,<2",
     "Pillow>=10,<13",
     "PySide6-Essentials>=6.8,<7",
-    "pystray>=0.19.5,<1",
     "Telethon>=1.42,<2",
     "yt-dlp[default]>=2025.11.12",
 ]

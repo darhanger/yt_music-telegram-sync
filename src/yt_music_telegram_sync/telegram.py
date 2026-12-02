@@ -15,7 +15,7 @@ from mutagen.mp3 import MP3
 from telethon import TelegramClient, functions, types, utils
 from telethon.tl.types import DocumentAttributeAudio, DocumentAttributeFilename
 
-from .localization import translate
+from .localization import DEFAULT_LANGUAGE, LanguageSetting, translate
 from .models import Track
 from .state import StoredEmojiStatus, TelegramRestoreState
 
@@ -35,7 +35,7 @@ class TelegramManager:
         api_id: int,
         api_hash: str,
         *,
-        language: str = "ru",
+        language: LanguageSetting = DEFAULT_LANGUAGE,
         restore_state: TelegramRestoreState | None = None,
         restore_state_changed: Callable[[TelegramRestoreState], None] | None = None,
     ) -> None:
@@ -482,7 +482,7 @@ async def _await_operation(operation: Awaitable[T]) -> T:
     return await operation
 
 
-def _emoji_status_for_update(status: Any, *, language: str = "ru") -> Any:
+def _emoji_status_for_update(status: Any, *, language: LanguageSetting = DEFAULT_LANGUAGE) -> Any:
     if status is None or isinstance(status, types.EmojiStatusEmpty):
         return types.EmojiStatusEmpty()
     if isinstance(status, types.EmojiStatusCollectible):

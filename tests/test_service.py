@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 from yt_music_telegram_sync.config import AppConfig
 from yt_music_telegram_sync.lastfm import LastFmError
-from yt_music_telegram_sync.models import Track
+from yt_music_telegram_sync.models import PlaybackError, Track
 from yt_music_telegram_sync.service import SyncApplicationService
 
 
@@ -68,6 +68,22 @@ class SyncApplicationServiceTests(unittest.TestCase):
         self.assertEqual(lastfm.get_now_playing.call_count, 1)
         service._wait.assert_not_called()
         self.assertEqual(service.status.kind, "error")
+
+    def test_source_cooldown_waits_without_clearing_publications(self) -> None:
+        service = SyncApplicationService(self._config())
+        source = Mock(provider="Libre.fm")
+        source.get_now_playing.side_effect = PlaybackError(
+            "Forbidden", http_status=403, retry_after_seconds=60.0
+        )
+        sync = Mock()
+        service._wait = Mock(  # type: ignore[method-assign]
+            side_effect=lambda _delay: service._stop_event.set()
+        )
+
+        service._poll_loop(source, sync)
+
+        service._wait.assert_called_once_with(60.0)
+        sync.handle_no_track.assert_not_called()
 
     def test_stop_reports_when_worker_does_not_finish_in_time(self) -> None:
         service = SyncApplicationService(self._config())

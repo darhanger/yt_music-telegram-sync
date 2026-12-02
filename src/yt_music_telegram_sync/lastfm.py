@@ -6,8 +6,8 @@ from typing import Any, Self
 
 import httpx
 
-from .localization import translate
-from .models import Track
+from .localization import DEFAULT_LANGUAGE, LanguageSetting, translate
+from .models import PlaybackError, Track
 
 API_URL = "https://ws.audioscrobbler.com/2.0/"
 LIBREFM_API_URL = "https://libre.fm/2.0/"
@@ -15,13 +15,12 @@ USER_AGENT = "YTMusicTelegramSync/1.0 (+https://github.com/)"
 log = logging.getLogger(__name__)
 
 
-class LastFmError(RuntimeError):
+class LastFmError(PlaybackError):
     def __init__(
         self, message: str, code: int | None = None, *, http_status: int | None = None
     ) -> None:
-        super().__init__(message)
+        super().__init__(message, http_status=http_status)
         self.code = code
-        self.http_status = http_status
 
     @property
     def is_transient(self) -> bool:
@@ -43,7 +42,7 @@ class LastFmClient:
         librefm_username: str = "",
         timeout_seconds: float = 10.0,
         transport: httpx.BaseTransport | None = None,
-        language: str = "ru",
+        language: LanguageSetting = DEFAULT_LANGUAGE,
     ) -> None:
         self.api_key = api_key.strip()
         self.username = username.strip()
@@ -182,7 +181,7 @@ def _is_now_playing(raw_track: dict[str, Any]) -> bool:
     return str(value).casefold() == "true"
 
 
-def _parse_track(raw_track: dict[str, Any], *, language: str = "ru") -> Track:
+def _parse_track(raw_track: dict[str, Any], *, language: LanguageSetting = DEFAULT_LANGUAGE) -> Track:
     title = _text(raw_track.get("name"))
     artist = _nested_text(raw_track.get("artist"))
     if not title or not artist:

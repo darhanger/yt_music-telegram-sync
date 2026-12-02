@@ -1,0 +1,65 @@
+QDialog, QWidget#settingsRoot, QScrollArea, QWidget#sourcesContent,
+QWidget#telegramContent, QWidget#syncContent { background: $background; }
+QWidget { font-size: 13px; }
+QLabel, QCheckBox { background: transparent; }
+QLabel#titleLabel { font-size: 21px; font-weight: 650; }
+QLabel[role="heading"] { font-size: 22px; font-weight: 650; }
+QLabel[role="group"] { font-size: 14px; font-weight: 650; }
+QLabel[role="secondary"], QLabel[role="hint"] { color: $secondary; font-size: 12px; }
+QLabel#versionLabel { color: $secondary; font-size: 11px; }
+QFrame#settingsFooter { border-top: 1px solid $border; }
+QFrame[role="card"] { background: $surface; border: 1px solid $border; border-radius: 11px; }
+QFrame[role="separator"] { background: $border; border: none; }
+QFrame[role="status"] { background: $surface; border-radius: 7px; }
+QLabel[role="dot"] { background: $accent; border-radius: 4px; }
+QLabel[role="dot"][tone="success"] { background: $success; }
+QLabel[role="dot"][tone="warning"], QLabel[role="dot"][tone="pending"] { background: $warning; }
+QLabel[role="dot"][tone="error"] { background: $error; }
+QLabel[role="dot"][tone="idle"] { background: $secondary; }
+QPushButton, QLineEdit, QComboBox { min-height: 34px; border: 1px solid $border; border-radius: 7px; }
+QLineEdit, QComboBox { background: $background; padding: 0 10px; selection-background-color: $accent; selection-color: $background; }
+QPushButton { background: $surface; padding: 0 13px; }
+QPushButton:hover, QLineEdit:hover, QComboBox:hover { background: $hover; }
+QPushButton:pressed, QComboBox:pressed { background: $pressed; }
+QPushButton:focus, QLineEdit:focus, QComboBox:focus { border: 1px solid $accent; }
+QPushButton[role="primary"] { background: $accent; color: $background; border-color: $accent; font-weight: 600; }
+QPushButton[role="primary"]:hover, QPushButton[role="primary"]:focus { border-color: $foreground; }
+QPushButton[role="primary"]:pressed { background: $accent_surface; color: $accent; }
+QPushButton:disabled, QPushButton[role="primary"]:disabled, QLineEdit:disabled, QComboBox:disabled { background: $surface; color: $disabled; border-color: $border; }
+QComboBox { padding-right: 26px; }
+QComboBox::drop-down { border: none; width: 23px; }
+QComboBox::down-arrow { image: url("$chevron"); width: 12px; height: 12px; }
+QComboBox QAbstractItemView { background: $surface; color: $foreground; border: 1px solid $border; outline: 0; selection-background-color: $accent_surface; selection-color: $accent; padding: 4px; }
+QComboBox QAbstractItemView::item { min-height: 30px; }
+QCheckBox { min-height: 24px; spacing: 8px; }
+QCheckBox:disabled, QLabel:disabled { color: $disabled; }
+QCheckBox::indicator { width: 14px; height: 14px; border: 1px solid $secondary; border-radius: 3px; background: $background; }
+QCheckBox::indicator:hover { background: $hover; }
+QCheckBox::indicator:checked { background: $accent; border-color: $accent; image: url("$checkmark"); }
+QCheckBox::indicator:focus { border-color: $accent; }
+QCheckBox::indicator:disabled { border-color: $disabled; }
+ToggleSwitch::indicator { width: 35px; height: 18px; border: none; background: transparent; image: none; }
+QListWidget#navigation { background: $background; border: 0; outline: 0; }
+QListWidget#navigation::item { border: 1px solid transparent; border-radius: 7px; padding: 0 10px 0 12px; }
+QListWidget#navigation::item:hover { background: $hover; }
+QListWidget#navigation::item:selected { background: $accent_surface; color: $accent; }
+QListWidget#navigation::item:selected:focus { border-color: $accent; }
+QScrollArea { border: 0; }
+QScrollBar:vertical { background: $background; width: 10px; margin: 3px 0; }
+QScrollBar::handle:vertical { background: $border; border-radius: 3px; min-height: 28px; margin: 0 2px; }
+QScrollBar::handle:vertical:hover { background: $secondary; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
+QToolTip { background: $surface; color: $foreground; border: 1px solid $border; padding: 6px; }
+QProgressBar { border: 0; border-radius: 2px; background: $background; }
+QProgressBar::chunk { background: $accent; border-radius: 2px; }
+QMessageBox, QInputDialog { background: $background; }
+QMenu { background: $background; padding: 8px; border: 1px solid $border; border-radius: 11px; }
+QMenu::item { background: transparent; min-height: 24px; padding: 5px 12px 5px 22px; border-radius: 7px; }
+QMenu::item:selected { background: $hover; }
+QMenu::item:pressed { background: $pressed; }
+QMenu::item:disabled { color: $disabled; }
+QLabel#trayName:disabled { color: $foreground; }
+QLabel#trayCaption:disabled, QLabel#trayMessage:disabled { color: $secondary; }
+QMenu::icon { left: 8px; }
+QMenu::separator { height: 1px; background: $border; margin: 5px 2px; }

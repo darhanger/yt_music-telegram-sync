@@ -7,6 +7,29 @@ from dataclasses import dataclass
 _WHITESPACE_RE = re.compile(r"\s+")
 
 
+class PlaybackError(RuntimeError):
+    def __init__(
+        self,
+        message: str,
+        *,
+        http_status: int | None = None,
+        retry_after_seconds: float | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.http_status = http_status
+        self.retry_after_seconds = retry_after_seconds
+
+    @property
+    def is_transient(self) -> bool:
+        status = self.http_status
+        return (
+            self.retry_after_seconds is not None
+            or status is None
+            or status >= 500
+            or status in {408, 429}
+        )
+
+
 def _normalize(value: str) -> str:
     normalized = unicodedata.normalize("NFKC", value).casefold().strip()
     return _WHITESPACE_RE.sub(" ", normalized)
@@ -23,8 +46,7 @@ class Track:
 
     @property
     def identity(self) -> tuple[str, ...]:
-        # Last.fm may change the album or MBID between nowplaying responses for
-        # the same song. Neither field should trigger another Telegram post.
+        # Providers may report different albums or MBIDs for the same song.
         return (
             "metadata",
             _normalize(self.artist),

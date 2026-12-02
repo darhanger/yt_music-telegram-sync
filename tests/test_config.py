@@ -1,44 +1,16 @@
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 from yt_music_telegram_sync.config import (
-    APP_NAME,
     AppConfig,
     ConfigurationError,
-    app_data_dir,
     load_partial,
 )
 
 
 class ConfigTests(unittest.TestCase):
-    def test_source_checkout_uses_legacy_profile_until_local_profile_exists(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory).resolve()
-            project = root / "project"
-            project.mkdir()
-            (project / "pyproject.toml").touch()
-            source_file = project / "src" / "yt_music_telegram_sync" / "config.py"
-            appdata = root / "appdata"
-            user_data = (appdata if os.name == "nt" else root / ".config") / APP_NAME
-            project_data = project / "data"
-
-            with (
-                patch("yt_music_telegram_sync.config.__file__", str(source_file)),
-                patch("yt_music_telegram_sync.config.Path.home", return_value=root),
-                patch.dict(os.environ, {"APPDATA": str(appdata)}),
-            ):
-                self.assertEqual(app_data_dir(), project_data)
-                user_data.mkdir(parents=True)
-                (user_data / "config.json").touch()
-                (project_data / "tmp").mkdir(parents=True)
-                self.assertEqual(app_data_dir(), user_data)
-                (project_data / "config.json").touch()
-                self.assertEqual(app_data_dir(), project_data)
-
     def test_round_trip(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "config.json"
@@ -57,13 +29,20 @@ class ConfigTests(unittest.TestCase):
             config.save(path)
             self.assertEqual(AppConfig.load(path), config)
 
+    def test_listenbrainz_only_configuration_round_trips(self) -> None:
+        config = AppConfig(listenbrainz_username="brainz", telegram_api_id=123, telegram_api_hash="hash")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+            config.save(path)
+            self.assertEqual(AppConfig.load(path), config)
+
     def test_rejects_too_frequent_polling(self) -> None:
         config = self._valid_config()
         config.poll_interval_seconds = 1
         with self.assertRaises(ConfigurationError):
             config.validate()
 
-    def test_existing_config_defaults_to_russian(self) -> None:
+    def test_existing_config_without_language_defaults_to_english(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "config.json"
             path.write_text(
@@ -80,7 +59,7 @@ class ConfigTests(unittest.TestCase):
 
             loaded = AppConfig.load(path)
 
-        self.assertEqual(loaded.ui_language, "ru")
+        self.assertEqual(loaded.ui_language, "en")
         self.assertEqual(loaded.librefm_username, "")
 
     def test_rejects_negative_emoji_status_id(self) -> None:

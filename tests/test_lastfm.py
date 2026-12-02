@@ -131,7 +131,7 @@ class LastFmClientTests(unittest.TestCase):
             "key", "last-user",
             transport=httpx.MockTransport(lambda _: httpx.Response(403)), language="en",
         )
-        with client, self.assertRaisesRegex(LastFmError, "Enter your Libre.fm username") as context:
+        with client, self.assertRaisesRegex(LastFmError, "Libre.fm or ListenBrainz username") as context:
             client.get_now_playing()
         self.assertFalse(context.exception.is_transient)
 
